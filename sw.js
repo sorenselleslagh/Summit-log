@@ -1,6 +1,6 @@
 // App-shell cache plus on-demand map tiles. Paths are relative to this file
 // so the same worker works at / and under /Summit-log/ on GitHub Pages.
-var VERSION = 'v57';
+var VERSION = 'v58';
 var SHELL_CACHE = 'summitlog-shell-' + VERSION;
 var CDN_CACHE = 'summitlog-cdn-' + VERSION;
 var TILE_CACHE = 'summitlog-tiles-' + VERSION;
@@ -108,7 +108,8 @@ self.addEventListener('install', function (event) {
 });
 
 self.addEventListener('activate', function (event) {
-  // Drop old Cache Storage names only. A signed-in session is not a cache.
+  // Drop every previous shell, including a broken v57 cache. A signed-in
+  // session is not stored in Cache Storage.
   var keep = {};
   keep[SHELL_CACHE] = true;
   keep[CDN_CACHE] = true;
@@ -124,6 +125,34 @@ self.addEventListener('activate', function (event) {
   }));
 });
 
+function isDocument(request, url) {
+  if (request.mode === 'navigate') return true;
+  return /\/index\.html$/i.test(url.pathname) || /\/$/.test(url.pathname);
+}
+
+function isAppCode(url) {
+  return /\.(?:js|css|webmanifest)$/i.test(url.pathname);
+}
+
+async function networkFirst(request) {
+  var cache = await caches.open(SHELL_CACHE);
+  try {
+    var response = await fetch(request.url, { cache: 'reload', credentials: 'same-origin' });
+    await putIfCacheable(cache, request, response);
+    return response;
+  } catch (err) {
+    var cached = await cache.match(request);
+    if (cached) return cached;
+    if (request.mode === 'navigate' || isDocument(request, new URL(request.url))) {
+      var index = await cache.match(scopeUrl('./index.html'));
+      if (index) return index;
+      var root = await cache.match(scopeUrl('./'));
+      if (root) return root;
+    }
+    return new Response('Offline', { status: 503, headers: { 'Content-Type': 'text/plain' } });
+  }
+}
+
 async function shellResponse(request) {
   var cache = await caches.open(SHELL_CACHE);
   var cached = await cache.match(request);
@@ -136,12 +165,6 @@ async function shellResponse(request) {
   }
   var response = await refresh;
   if (response) return response;
-  if (request.mode === 'navigate') {
-    var index = await cache.match(scopeUrl('./index.html'));
-    if (index) return index;
-    var root = await cache.match(scopeUrl('./'));
-    if (root) return root;
-  }
   return new Response('Offline', { status: 503, headers: { 'Content-Type': 'text/plain' } });
 }
 
@@ -235,7 +258,8 @@ self.addEventListener('fetch', function (event) {
     return;
   }
   if (url.origin === self.location.origin) {
-    event.respondWith(shellResponse(request));
+    if (isDocument(request, url) || isAppCode(url)) event.respondWith(networkFirst(request));
+    else event.respondWith(shellResponse(request));
     return;
   }
   if (url.hostname === 'unpkg.com' || url.hostname === 'fonts.googleapis.com' || url.hostname === 'fonts.gstatic.com') {

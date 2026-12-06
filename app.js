@@ -6646,7 +6646,9 @@ if (navigator.serviceWorker) {
   });
 }
 
-document.addEventListener('DOMContentLoaded', function () {
+function startSummitLog() {
+  if (startSummitLog.started) return;
+  startSummitLog.started = true;
   if (window.SummitAccount) SummitAccount.prepareScreen();
   bindAccountWatcher();
   if (!window.SummitAccount || !SummitAccount.configured()) {
@@ -6672,8 +6674,14 @@ document.addEventListener('DOMContentLoaded', function () {
       return;
     }
     if (!authChosen) paintAuthMode('register');
+  }).catch(function () {
+    if (!authChosen) paintAuthMode('register');
   });
-});
+}
+// Deferred scripts on a service-worker response can run after DOMContentLoaded
+// in WebKit, which left boot-hold on the splash forever. Start either way.
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', startSummitLog);
+else startSummitLog();
 window.addEventListener('online', function () {
   if (!window.SummitAccount || !SummitAccount.configured()) return;
   if (!document.getElementById('auth-offline') || document.getElementById('auth-offline').classList.contains('hidden')) return;
