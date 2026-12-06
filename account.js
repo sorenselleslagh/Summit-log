@@ -8,7 +8,7 @@
   'use strict';
 
   // 2.119 keeps sb_publishable keys in the apikey header. 2.49 sent every key as a Bearer JWT.
-  var SDK = 'https://esm.sh/@supabase/supabase-js@2.119.0';
+  var SDK = 'vendor/supabase.js';
   var client = null;
   var sessionUser = null;
   var sessionMeta = null;

@@ -657,7 +657,10 @@ function selectTab(name) {
   if (mainEl) mainEl.scrollTop = 0;
   if (name === 'explore') enterExploreMap();
   if (name === 'plan') showPlanHome();
-  if (name === 'logbook') showLogbookHome();
+  if (name === 'logbook') {
+    showLogbookHome();
+    renderLogbook();
+  }
   if (name === 'partners') showPartnerSearch();
   if (name === 'profile' && window.SummitProfile) SummitProfile.openOwn();
 }
@@ -686,7 +689,10 @@ function enterExploreMap() {
   renderExploreSheet();
   applySheetSnap(false);
   if (window.SummitDiscover && SummitDiscover.place) SummitDiscover.place();
-  if (window.SummitRanges) SummitRanges.ensureDisplay(function () { if (map) updateMapMarkers(); });
+  if (window.SummitRanges) {
+    if (SummitRanges.warm) SummitRanges.warm();
+    SummitRanges.ensureDisplay(function () { if (map) updateMapMarkers(); });
+  }
   setTimeout(function () {
     sizeExploreMap();
     showAlps();
@@ -1098,7 +1104,7 @@ function timelineTopo(item) {
   var pad = 0.045;
   var bbox = [lng - pad, lat - pad, lng + pad, lat + pad].join(',');
   return 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/export?bbox=' +
-    encodeURIComponent(bbox) + '&bboxSR=4326&size=640,800&format=jpg&f=image';
+    encodeURIComponent(bbox) + '&bboxSR=4326&size=424,352&format=jpg&f=image';
 }
 
 function timelineFacts(item) {
@@ -1132,7 +1138,7 @@ function renderTimeline(done) {
       var label = timelineMonthName(iso);
       if (label) nodes.push(el('h3', { class: 'timeline-month', text: label }));
     }
-    var photo = el('img', { class: 'timeline-photo', alt: '', src: timelineTopo(item) });
+    var photo = el('img', { class: 'timeline-photo', alt: '', 'data-src': timelineTopo(item) });
     var facts = timelineFacts(item);
     var tile = el('button', {
       class: 'timeline-tile',
@@ -1153,63 +1159,81 @@ function renderTimeline(done) {
   return el('div', { class: 'timeline' }, nodes);
 }
 
+var timelinePinObserver = null;
+
 function bindTimelinePin() {
   var main = document.querySelector('#app main');
-  if (!main || main.dataset.timelinePin) return;
-  main.dataset.timelinePin = '1';
-  main.addEventListener('scroll', syncTimelinePin, { passive: true });
+  var pin = document.getElementById('timeline-pin');
+  if (!main || !pin) return;
+  if (timelinePinObserver) timelinePinObserver.disconnect();
+  var current = '';
+  timelinePinObserver = new IntersectionObserver(function (entries) {
+    entries.forEach(function (entry) {
+      if (!entry.isIntersecting) return;
+      if (entry.boundingClientRect.top > main.getBoundingClientRect().top + 80) return;
+      current = entry.target.textContent;
+      pin.textContent = current;
+      pin.classList.remove('is-quiet');
+    });
+  }, { root: main, rootMargin: '0px 0px -70% 0px', threshold: [0, 1] });
+  document.querySelectorAll('#logbook-list .timeline-month').forEach(function (label) {
+    timelinePinObserver.observe(label);
+  });
+  if (!current) {
+    pin.textContent = '';
+    pin.classList.add('is-quiet');
+  }
 }
 
 function syncTimelinePin() {
-  var pin = document.getElementById('timeline-pin');
-  var labels = document.querySelectorAll('#logbook-list .timeline-month');
-  var main = document.querySelector('#app main');
-  if (!pin || !labels.length || !main) return;
-  if (main.scrollTop < 24) {
-    pin.textContent = '';
-    pin.classList.add('is-quiet');
-    return;
-  }
-  var edge = pin.getBoundingClientRect().bottom || main.getBoundingClientRect().top;
-  var current = '';
-  labels.forEach(function (label) {
-    if (label.getBoundingClientRect().top <= edge + 4) current = label.textContent;
+  bindTimelinePin();
+}
+
+function activeTabName() {
+  var btn = document.querySelector('#app > nav button.active');
+  return btn && btn.dataset.tab || 'plan';
+}
+
+function renderPlanList() {
+  var planList = document.getElementById('plan-list');
+  if (!planList) return;
+  var stages = Object.keys(planStages).filter(function (stage) { return planStages[stage]; });
+  var plans = Lgc.plannedOrder(items).filter(function (item) {
+    return !stages.length || stages.indexOf(Lgc.deriveStage(item)) >= 0;
   });
-  pin.textContent = current || labels[0].textContent;
-  pin.classList.toggle('is-quiet', !pin.textContent);
+  var emptyPlan = stages.length
+    ? 'Nothing in this stage.'
+    : 'Nothing planned yet. Add an objective, or bookmark one in Explore.';
+  planList.replaceChildren.apply(planList, plans.length
+    ? plans.map(renderPlanCard)
+    : [el('p', { class: 'muted', text: emptyPlan })]);
+}
+
+function renderLogbook() {
+  var bookList = document.getElementById('logbook-list');
+  if (!bookList || document.getElementById('logbook').classList.contains('hidden')) return;
+  var done = Lgc.doneOrder(items).filter(matchesLogbook);
+  var filtered = Object.keys(mineKinds).some(function (kind) { return mineKinds[kind]; });
+  var search = document.getElementById('logbook-search');
+  var narrowed = !!((search && search.value.trim()) || filtered);
+  bookList.replaceChildren(done.length ? renderTimeline(done) : timelineEmpty(narrowed));
+  if (done.length) paintLogPhotos(done);
+  bindTimelinePin();
+  observeTimelinePhotos();
+  refreshLogbookView(done);
 }
 
 function renderMine() {
-  var planList = document.getElementById('plan-list');
-  var bookList = document.getElementById('logbook-list');
-  if (planList) {
-    var stages = Object.keys(planStages).filter(function (stage) { return planStages[stage]; });
-    var plans = Lgc.plannedOrder(items).filter(function (item) {
-      return !stages.length || stages.indexOf(Lgc.deriveStage(item)) >= 0;
-    });
-    var emptyPlan = stages.length
-      ? 'Nothing in this stage.'
-      : 'Nothing planned yet. Add an objective, or bookmark one in Explore.';
-    planList.replaceChildren.apply(planList, plans.length
-      ? plans.map(renderPlanCard)
-      : [el('p', { class: 'muted', text: emptyPlan })]);
-  }
-  if (bookList) {
-    var done = Lgc.doneOrder(items).filter(matchesLogbook);
-    var filtered = Object.keys(mineKinds).some(function (kind) { return mineKinds[kind]; });
-    var search = document.getElementById('logbook-search');
-    var narrowed = !!((search && search.value.trim()) || filtered);
-    bookList.replaceChildren(done.length ? renderTimeline(done) : timelineEmpty(narrowed));
-    if (done.length) paintLogPhotos(done);
-    bindTimelinePin();
-    syncTimelinePin();
-    refreshLogbookView(done);
+  var tab = activeTabName();
+  if (tab === 'plan') renderPlanList();
+  if (tab === 'logbook') renderLogbook();
+  if (tab === 'explore') {
+    updateMapMarkers();
+    renderCollections();
+    renderExplore();
   }
   renderResume();
-  syncAreas();
-  updateMapMarkers();
-  renderCollections();
-  renderExplore();
+  if (tab === 'plan') syncAreas();
 }
 
 function setMineSegment(name) {
@@ -1249,7 +1273,11 @@ function onItemClick(event) {
 
 document.getElementById('plan-list').addEventListener('click', onItemClick);
 document.getElementById('logbook-list').addEventListener('click', onItemClick);
-document.getElementById('logbook-search').addEventListener('input', renderMine);
+var logbookSearchTimer = 0;
+document.getElementById('logbook-search').addEventListener('input', function () {
+  clearTimeout(logbookSearchTimer);
+  logbookSearchTimer = setTimeout(renderLogbook, 40);
+});
 document.getElementById('plan-stages').addEventListener('click', function (event) {
   var chip = event.target.closest ? event.target.closest('[data-stage]') : null;
   if (!chip) return;
@@ -1943,7 +1971,7 @@ function syncAreas() {
 
 function configureMarkerIcons() {
   if (typeof L === 'undefined' || !L.Icon || !L.Icon.Default) return;
-  var base = 'https://unpkg.com/leaflet@1.9.4/dist/images/';
+  var base = 'vendor/leaflet/images/';
   L.Icon.Default.mergeOptions({
     iconUrl: base + 'marker-icon.png',
     iconRetinaUrl: base + 'marker-icon-2x.png',
@@ -2422,17 +2450,57 @@ function addCircle(item, color, popup) {
 
 var mapFilter = 'all';
 var mapQuery = '';
+var mapQueryFold = '';
 
-function featureMatchesQuery(name) {
-  if (!mapQuery) return true;
-  var folded = Partners.fold(mapQuery);
-  return Partners.fold(name).indexOf(folded) >= 0 || Col.normName(name).indexOf(folded) >= 0;
+function rememberPeakKeys(peak) {
+  if (!peak || peak._fold) return peak;
+  peak._fold = Partners.fold(peak.name || '');
+  peak._norm = Col.normName(peak.name || '');
+  peak._aliasFold = (peak.aliases || []).map(function (alias) { return Partners.fold(alias); });
+  return peak;
+}
+
+function featureMatchesQuery(name, foldKey, normKey) {
+  if (!mapQueryFold) return true;
+  var folded = foldKey || Partners.fold(name);
+  if (folded.indexOf(mapQueryFold) >= 0) return true;
+  var norm = normKey || Col.normName(name);
+  return norm.indexOf(mapQueryFold) >= 0;
+}
+
+var mapPeakPoolCache = null;
+var mapPeakPoolData = null;
+var mapPeakPoolLists = null;
+function mapPeakPool() {
+  if (mapPeakPoolCache && mapPeakPoolData === collectionData && mapPeakPoolLists === sourcedLists) return mapPeakPoolCache;
+  mapPeakPoolData = collectionData;
+  mapPeakPoolLists = sourcedLists;
+  mapPeakPoolCache = dedupedMapPeaks();
+  mapPeakPoolCache.forEach(rememberPeakKeys);
+  return mapPeakPoolCache;
 }
 
 function mapFeatures() {
   var list = [];
   var active = activeCollectionRecord();
   var personal = window.SummitLayers && SummitLayers.personal ? SummitLayers.personal() : { planned: false, done: false };
+  var plannedNames = {};
+  var doneNames = {};
+  var doneIds = {};
+  items.forEach(function (item) {
+    if (!item || !item.name) return;
+    if (item.status === 'planned') plannedNames[String(item.name).trim().toLowerCase()] = true;
+    else if (item.kind === 'peak') {
+      doneNames[Col.normName(item.name)] = true;
+      if (item.collectionId) doneIds[item.collectionId] = true;
+    }
+  });
+  function peakPlanned(name) { return !!plannedNames[String(name || '').trim().toLowerCase()]; }
+  function peakDone(peak) {
+    if (peak && peak.id && doneIds[peak.id]) return true;
+    var key = peak && (peak._norm || Col.normName(peak.name));
+    return !!doneNames[key];
+  }
   function passesPersonal(planned, done) {
     if (!personal.planned && !personal.done) return true;
     if (personal.planned && planned) return true;
@@ -2449,34 +2517,54 @@ function mapFeatures() {
     if (!mountaineering) return [];
     showTreks = false;
     active.peaks.forEach(function (peak) {
-      if (!featureMatchesQuery(peak.name)) return;
-      var planned = alreadyPlanned(peak.name);
-      var done = Col.isSummited(peak, doneItems());
+      rememberPeakKeys(peak);
+      if (!featureMatchesQuery(peak.name, peak._fold, peak._norm)) return;
+      var planned = peakPlanned(peak.name);
+      var done = peakDone(peak);
       if (!passesPersonal(planned, done)) return;
       list.push({ type: 'peak', name: peak.name, lat: peak.lat, lng: peak.lng, peak: peak, planned: planned, done: done });
     });
     return list.filter(function (feature) { return Number.isFinite(feature.lat) && Number.isFinite(feature.lng); });
   }
+  var view = map && map.getBounds ? map.getBounds() : null;
+  var north = view ? view.getNorth() : 0;
+  var south = view ? view.getSouth() : 0;
+  var east = view ? view.getEast() : 0;
+  var west = view ? view.getWest() : 0;
+  function inside(lat, lng) {
+    if (!view) return true;
+    return lat <= north && lat >= south && lng <= east && lng >= west;
+  }
   if (showPeaks && collectionData) {
-    var pool = dedupedMapPeaks();
+    var pool = mapPeakPool();
     var seenPeak = {};
     pool.forEach(function (peak) {
-      if (!featureMatchesQuery(peak.name)) return;
-      var planned = alreadyPlanned(peak.name);
-      var done = Col.isSummited(peak, doneItems());
+      if (!inside(peak.lat, peak.lng)) {
+        if (peak.wikidata) seenPeak[peak.wikidata] = true;
+        seenPeak[peak._norm] = true;
+        return;
+      }
+      if (!featureMatchesQuery(peak.name, peak._fold, peak._norm)) return;
+      var planned = peakPlanned(peak.name);
+      var done = peakDone(peak);
       if (!passesPersonal(planned, done)) return;
       if (peak.wikidata) seenPeak[peak.wikidata] = true;
-      seenPeak[Col.normName(peak.name)] = true;
+      seenPeak[peak._norm] = true;
       list.push({ type: 'peak', name: peak.name, lat: peak.lat, lng: peak.lng, peak: peak, planned: planned, done: done });
     });
     if (window.SummitRanges) {
-      if (!SummitRanges.ready()) SummitRanges.ensureDisplay(function () { updateMapMarkers(); });
+      if (!SummitRanges.ready()) SummitRanges.ensureDisplay(function (peaks) {
+        (peaks || []).forEach(rememberPeakKeys);
+        updateMapMarkers();
+      });
       else SummitRanges.peaks().forEach(function (peak) {
-        if ((peak.wikidata && seenPeak[peak.wikidata]) || seenPeak[Col.normName(peak.name)]) return;
-        var named = featureMatchesQuery(peak.name) || (peak.aliases || []).some(function (alias) { return featureMatchesQuery(alias); });
+        if (!inside(peak.lat, peak.lng)) return;
+        rememberPeakKeys(peak);
+        if ((peak.wikidata && seenPeak[peak.wikidata]) || seenPeak[peak._norm]) return;
+        var named = !mapQueryFold || featureMatchesQuery(peak.name, peak._fold, peak._norm) || (peak._aliasFold || []).some(function (alias) { return alias.indexOf(mapQueryFold) >= 0; });
         if (!named) return;
-        var extraPlanned = alreadyPlanned(peak.name);
-        var extraDone = Col.isSummited(peak, doneItems());
+        var extraPlanned = peakPlanned(peak.name);
+        var extraDone = peakDone(peak);
         if (!passesPersonal(extraPlanned, extraDone)) return;
         list.push({ type: 'peak', name: peak.name, lat: peak.lat, lng: peak.lng, peak: peak, planned: extraPlanned, done: extraDone, extra: true });
       });
@@ -2525,6 +2613,12 @@ function safePhotoUrl(url) {
   return typeof url === 'string' && /^https:\/\/(thumb|upload)\.wikimedia\.org\//.test(url) ? url : '';
 }
 
+function pinPhotoUrl(url) {
+  var safe = safePhotoUrl(url);
+  if (!safe) return '';
+  return safe.replace(/\/\d+px-/, '/120px-');
+}
+
 function markerClass(feature) {
   if (feature.type === 'trek') return ' is-trek';
   if (feature.done) return ' is-done';
@@ -2534,7 +2628,7 @@ function markerClass(feature) {
 
 function photoFace(feature) {
   var photo = feature.peak ? photoRecord(feature.peak) : (feature.type === 'trek' ? peakPhotos['place:' + feature.name] : null);
-  var src = safePhotoUrl(photo && photo.thumb);
+  var src = pinPhotoUrl(photo && photo.thumb);
   if (!src) return '<span class="pin-face"></span>';
   return '<span class="pin-face" style="background-image:url(\'' + src.replace(/'/g, '') + '\')"></span>';
 }
@@ -2706,7 +2800,15 @@ function syncMarkerState(marker, className) {
   if (marker && marker.setZIndexOffset) marker.setZIndexOffset(done ? 800 : 0);
 }
 
+var mapMarkerFrame = 0;
 function updateMapMarkers() {
+  if (mapMarkerFrame) return;
+  mapMarkerFrame = requestAnimationFrame(function () {
+    mapMarkerFrame = 0;
+    paintMapMarkers();
+  });
+}
+function paintMapMarkers() {
   if (!map) return;
   var animate = mapQuery !== appliedQuery || mapFilter !== appliedFilter;
   appliedQuery = mapQuery;
@@ -2863,13 +2965,11 @@ function markedName(text, query) {
   return span;
 }
 
-function suggestHits(query) {
+function suggestHits(query, rangeHits) {
   var hits = [];
-  if (window.SummitRanges && SummitRanges.search) {
-    SummitRanges.search(query).forEach(function (hit) {
-      if (hit.type === 'peak' || hit.type === 'route') hits.push(hit);
-    });
-  }
+  (rangeHits || []).forEach(function (hit) {
+    if (hit.type === 'peak' || hit.type === 'route') hits.push(hit);
+  });
   if (window.SummitLayers && SummitLayers.search) {
     SummitLayers.search(query).forEach(function (hit) {
       if (hit.type === 'area') hits.push(hit);
@@ -2975,12 +3075,17 @@ function renderSuggestions() {
     list.replaceChildren();
     return;
   }
-  if (window.SummitRanges && !SummitRanges.readySearch()) {
-    list.replaceChildren(el('li', null, el('p', { class: 'muted suggest-wait', text: 'Looking up the Alps…' })));
-    SummitRanges.ensureSearch(function () { renderSuggestions(); });
+  if (window.SummitRanges && SummitRanges.searchAsync) {
+    SummitRanges.searchAsync(query, function (rangeHits) {
+      if (input.value.trim() !== query) return;
+      var rows = suggestHits(query, rangeHits);
+      if (query) rows.push({ kind: 'free' });
+      partnerSuggestRows = rows;
+      renderSuggestList(list, input, rows, query, 'objective-option-');
+    });
     return;
   }
-  var rows = suggestHits(query);
+  var rows = suggestHits(query, []);
   if (query) rows.push({ kind: 'free' });
   partnerSuggestRows = rows;
   renderSuggestList(list, input, rows, query, 'objective-option-');
@@ -3339,12 +3444,17 @@ function renderClimbSuggestions() {
     list.replaceChildren();
     return;
   }
-  if (window.SummitRanges && !SummitRanges.readySearch()) {
-    list.replaceChildren(el('li', null, el('p', { class: 'muted suggest-wait', text: 'Looking up the Alps…' })));
-    SummitRanges.ensureSearch(function () { renderClimbSuggestions(); });
+  if (window.SummitRanges && SummitRanges.searchAsync) {
+    SummitRanges.searchAsync(query, function (rangeHits) {
+      if (input.value.trim() !== query) return;
+      var rows = suggestHits(query, rangeHits);
+      if (query) rows.push({ kind: 'free' });
+      climbSuggestRows = rows;
+      renderSuggestList(list, input, rows, query, 'climb-option-');
+    });
     return;
   }
-  var rows = suggestHits(query);
+  var rows = suggestHits(query, []);
   if (query) rows.push({ kind: 'free' });
   climbSuggestRows = rows;
   renderSuggestList(list, input, rows, query, 'climb-option-');
@@ -3369,9 +3479,13 @@ function bindClimbRequest() {
   query.setAttribute('aria-autocomplete', 'list');
   query.setAttribute('aria-controls', 'climb-matches');
   query.addEventListener('focus', function () {
-    if (window.SummitRanges) SummitRanges.ensureSearch(function () { renderClimbSuggestions(); });
+    if (window.SummitRanges && SummitRanges.warm) SummitRanges.warm();
   });
-  query.addEventListener('input', renderClimbSuggestions);
+  var climbSuggestTimer = 0;
+  query.addEventListener('input', function () {
+    clearTimeout(climbSuggestTimer);
+    climbSuggestTimer = setTimeout(renderClimbSuggestions, 40);
+  });
   query.addEventListener('keydown', function (event) {
     var picked = moveSuggest(query, 'climb-matches', event);
     if (picked === undefined || event.key !== 'Enter') return;
@@ -3479,12 +3593,14 @@ function pickSuggest(button, rows, freeText) {
 }
 
 document.getElementById('objective-query').addEventListener('focus', function () {
-  if (window.SummitRanges) SummitRanges.ensureSearch(function () { renderSuggestions(); });
+  if (window.SummitRanges && SummitRanges.warm) SummitRanges.warm();
 });
 
+var partnerSuggestTimer = 0;
 document.getElementById('objective-query').addEventListener('input', function () {
   suggestionIndex = -1;
-  renderSuggestions();
+  clearTimeout(partnerSuggestTimer);
+  partnerSuggestTimer = setTimeout(renderSuggestions, 40);
 });
 
 document.getElementById('objective-query').addEventListener('keydown', function (event) {
@@ -5103,13 +5219,72 @@ function showMemory(id) {
   if (mainEl) mainEl.scrollTop = 0;
 }
 
+var logPhotoUrls = {};
+var topoUrlCache = {};
+var topoObserver = null;
+
+function topoStore() {
+  if (!window.caches) return Promise.resolve(null);
+  return caches.open('summitlog-topo').catch(function () { return null; });
+}
+
+function observeTimelinePhotos() {
+  var logbook = document.getElementById('logbook');
+  if (!logbook || logbook.classList.contains('hidden')) return;
+  var root = document.querySelector('#app main');
+  if (!topoObserver) {
+    topoObserver = new IntersectionObserver(function (entries) {
+      entries.forEach(function (entry) {
+        if (!entry.isIntersecting) return;
+        var img = entry.target;
+        var src = img.getAttribute('data-src');
+        if (!src || img.getAttribute('src')) {
+          topoObserver.unobserve(img);
+          return;
+        }
+        if (topoUrlCache[src]) {
+          img.src = topoUrlCache[src];
+          topoObserver.unobserve(img);
+          return;
+        }
+        topoStore().then(function (cache) {
+          var cached = cache ? cache.match(src) : Promise.resolve(null);
+          return cached.then(function (hit) {
+            if (hit) return hit.blob().then(function (blob) { return URL.createObjectURL(blob); });
+            if (cache) cache.add(src).catch(function () {});
+            return src;
+          });
+        }).then(function (url) {
+          topoUrlCache[src] = url;
+          if (img.isConnected) img.src = url;
+        }).catch(function () { if (img.isConnected) img.src = src; });
+        topoObserver.unobserve(img);
+      });
+    }, { root: root, rootMargin: '240px 0px' });
+  }
+  document.querySelectorAll('#logbook-list .timeline-photo[data-src]').forEach(function (img) {
+    if (!img.getAttribute('src')) topoObserver.observe(img);
+  });
+}
+
 function paintLogPhotos(done) {
   if (!Photos) return;
   done.forEach(function (item) {
+    var img = document.querySelector('#logbook-list [data-id="' + item.id + '"] .timeline-photo');
+    if (!img) return;
+    if (logPhotoUrls[item.id]) {
+      img.src = logPhotoUrls[item.id];
+      img.removeAttribute('data-src');
+      return;
+    }
     Photos.list(item.id).then(function (rows) {
-      var img = document.querySelector('#logbook-list [data-id="' + item.id + '"] .timeline-photo');
-      if (!img || !rows.length) return;
-      img.src = URL.createObjectURL(rows[0].blob);
+      if (!rows.length) return;
+      var url = URL.createObjectURL(rows[0].blob);
+      logPhotoUrls[item.id] = url;
+      var node = document.querySelector('#logbook-list [data-id="' + item.id + '"] .timeline-photo');
+      if (!node) return;
+      node.src = url;
+      node.removeAttribute('data-src');
     }).catch(function () {});
   });
 }
@@ -6016,7 +6191,7 @@ document.getElementById('grade-reset').addEventListener('click', function () {
   });
 });
 var mapHits = [];
-function mapSearchResults(query) {
+function mapSearchResults(query, rangeHits) {
   var hits = [];
   if (!query || Partners.fold(query).length < 2) return hits;
   Partners.searchObjectives(objectiveCatalog, query, 12).forEach(function (objective) {
@@ -6031,19 +6206,17 @@ function mapSearchResults(query) {
       objective: objective
     });
   });
-  if (window.SummitRanges && SummitRanges.search) {
-    SummitRanges.search(query).forEach(function (hit) { hits.push(hit); });
-  }
+  if (rangeHits) rangeHits.forEach(function (hit) { hits.push(hit); });
   if (window.SummitLayers && SummitLayers.search) {
     SummitLayers.search(query).forEach(function (hit) { hits.push(hit); });
   }
   return hits;
 }
-function renderMapSuggestions() {
+function paintMapSuggestions(raw) {
   var input = document.getElementById('map-query');
   var list = document.getElementById('map-suggestions');
   if (!input || !list) return;
-  var raw = mapQuery ? mapSearchResults(mapQuery) : [];
+  raw = raw || [];
   var activity = window.SummitLayers ? SummitLayers.activity() : 'mountaineering';
   var rows = window.SummitRanges ? SummitRanges.group(raw, activity, mapQuery) : raw.map(function (hit) { return { kind: 'hit', hit: hit }; });
   mapHits = [];
@@ -6086,13 +6259,31 @@ function renderMapSuggestions() {
   }));
 }
 
+function renderMapSuggestions() {
+  var query = mapQuery;
+  if (!query) {
+    paintMapSuggestions([]);
+    return;
+  }
+  if (window.SummitRanges && SummitRanges.searchAsync) {
+    SummitRanges.searchAsync(query, function (rangeHits) {
+      if (mapQuery !== query) return;
+      paintMapSuggestions(mapSearchResults(query, rangeHits));
+    });
+    return;
+  }
+  paintMapSuggestions(mapSearchResults(query, []));
+}
+var mapSuggestTimer = 0;
 function setMapSearch(value, fit) {
   var input = document.getElementById('map-query');
   if (input && input.value !== value) input.value = value;
   mapQuery = String(value || '').trim();
+  mapQueryFold = mapQuery ? Partners.fold(mapQuery) : '';
   var clear = document.getElementById('map-query-clear');
   if (clear) clear.classList.toggle('hidden', !mapQuery);
-  renderMapSuggestions();
+  clearTimeout(mapSuggestTimer);
+  mapSuggestTimer = setTimeout(renderMapSuggestions, 40);
   updateMapMarkers();
 }
 
@@ -6125,6 +6316,9 @@ function chooseMapSuggestion(id) {
   else if (famous) showPeakDetail(famous);
 }
 
+document.getElementById('map-query').addEventListener('focus', function () {
+  if (window.SummitRanges && SummitRanges.warm) SummitRanges.warm();
+});
 document.getElementById('map-query').addEventListener('input', function () {
   setMapSearch(document.getElementById('map-query').value, true);
 });

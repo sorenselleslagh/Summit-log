@@ -396,10 +396,10 @@ manifest.icons.forEach(function (icon) {
 
 var sw = read('sw.js');
 assert.ok(sw.includes("new URL("));
-assert.ok(sw.includes('./storage.js'));
+assert.ok(sw.includes('./dist/summitlog.js'));
 assert.ok(sw.includes('./illustrations/mountain.svg'));
 assert.ok(sw.includes('./favicon.ico'));
-assert.ok(sw.includes('./overpass.js'));
+assert.ok(sw.includes('./search-worker.js'));
 assert.ok(!sw.includes("'/index"));
 assert.ok(!sw.includes('"/index'));
 assert.ok(!sw.includes("scope: '/'"));
@@ -416,7 +416,7 @@ Object.keys(photos).forEach(function (key) {
 var app = read('app.js');
 assert.ok(html.includes('href="favicon.ico"'));
 assert.ok(html.includes('href="manifest.webmanifest"'));
-assert.ok(html.includes('src="storage.js"'));
+assert.ok(html.includes('defer src="dist/summitlog.js"'));
 assert.ok(html.includes('Your climbs, your log, your partners'));
 assert.ok(html.includes('Start planning'));
 assert.ok(html.includes('illustrations/mountain.svg'));

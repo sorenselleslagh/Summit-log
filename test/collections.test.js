@@ -64,8 +64,8 @@ toward.steps.forEach(function (step) {
 var sw = fs.readFileSync(path.join(__dirname, '..', 'sw.js'), 'utf8');
 var html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
 assert.ok(sw.includes('./data/collections/uiaa-alps-4000.json'));
-assert.ok(sw.includes('./collections.js'));
-assert.ok(html.includes('src="collections.js"'));
+assert.ok(sw.includes('./dist/summitlog.js'));
+assert.ok(html.includes('src="dist/summitlog.js"'));
 assert.ok(html.includes('Build up') === false);
 assert.ok(html.includes('Your level'));
 assert.ok(!html.includes('Pyrenees'));

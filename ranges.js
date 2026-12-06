@@ -162,6 +162,28 @@
     });
   }
 
+  function scorePrepared(query, foldedName, foldedAliases) {
+    var best = 0;
+    function take(n) {
+      if (!n) return;
+      var score = 0;
+      if (n === query) score = 1000;
+      else if (n.indexOf(query) === 0) score = 800;
+      else {
+        var words = n.split(' ');
+        var i;
+        for (i = 0; i < words.length; i++) {
+          if (words[i].indexOf(query) === 0) { score = 700; break; }
+        }
+        if (!score && query.length >= 3 && n.indexOf(query) >= 0) score = 600;
+      }
+      if (score > best) best = score;
+    }
+    take(foldedName);
+    String(foldedAliases || '').split('|').forEach(take);
+    return best;
+  }
+
   function search(query) {
     var q = fold(query);
     if (q.length < 2) return [];
@@ -171,7 +193,6 @@
         if (typeof root.renderSuggestions === 'function') root.renderSuggestions();
         if (typeof root.renderClimbSuggestions === 'function') root.renderClimbSuggestions();
       });
-      ensureDisplay(null);
       return [];
     }
     var hits = [];
@@ -179,7 +200,7 @@
       var rows = {};
       (doc.peaks || []).forEach(function (row) {
         rows[row[0]] = row;
-        var score = scoreNames(q, row[1], row[5]);
+        var score = row.length > 8 ? scorePrepared(q, row[8], row[9]) : scoreNames(q, row[1], row[5]);
         if (score < 600) return;
         hits.push({
           type: 'peak', id: row[0], name: row[1], elevation: row[2], lat: row[3], lng: row[4],
@@ -187,7 +208,8 @@
         });
       });
       (doc.routes || []).forEach(function (row) {
-        var score = scoreText(q, row[1]);
+        var foldedRoute = row.length > 4 ? row[4] : '';
+        var score = foldedRoute ? scorePrepared(q, foldedRoute, '') : scoreText(q, row[1]);
         if (score < 600) return;
         var peak = rows[row[0]] || [];
         hits.push({
@@ -198,6 +220,79 @@
       });
     });
     return hits;
+  }
+
+  var worker = null;
+  var workerReady = false;
+  var workerBroken = false;
+  var workerWait = [];
+  var querySeq = 0;
+  var queryWait = {};
+
+  function startWorker() {
+    if (worker || workerBroken || typeof Worker === 'undefined') return;
+    try {
+      worker = new Worker('search-worker.js');
+    } catch (err) {
+      workerBroken = true;
+      return;
+    }
+    worker.onmessage = function (event) {
+      var data = event.data || {};
+      if (data.type === 'ready') {
+        workerReady = true;
+        var wait = workerWait.slice();
+        workerWait = [];
+        wait.forEach(function (fn) { fn(); });
+        return;
+      }
+      if (data.type === 'error') {
+        workerBroken = true;
+        workerReady = false;
+        var failed = workerWait.slice();
+        workerWait = [];
+        failed.forEach(function (fn) { fn(); });
+        return;
+      }
+      if (data.type === 'hits' && queryWait[data.id]) {
+        var done = queryWait[data.id];
+        delete queryWait[data.id];
+        done(data.hits || []);
+      }
+    };
+    worker.onerror = function () {
+      workerBroken = true;
+      var failed = workerWait.slice();
+      workerWait = [];
+      failed.forEach(function (fn) { fn(); });
+    };
+    worker.postMessage({ type: 'load' });
+  }
+
+  function warm() { startWorker(); }
+
+  function searchAsync(query, done) {
+    var q = fold(query);
+    if (q.length < 2) {
+      done([]);
+      return;
+    }
+    startWorker();
+    if (!worker || workerBroken) {
+      ensureSearch(function () { done(search(query)); });
+      return;
+    }
+    function run() {
+      if (workerBroken) {
+        ensureSearch(function () { done(search(query)); });
+        return;
+      }
+      var id = ++querySeq;
+      queryWait[id] = done;
+      worker.postMessage({ type: 'query', id: id, query: q });
+    }
+    if (workerReady) run();
+    else workerWait.push(run);
   }
 
   function allows(activity, type) {
@@ -405,6 +500,8 @@
     ready: function () { return !!displayPeaks; },
     peaks: function () { return displayPeaks ? displayPeaks.slice() : []; },
     search: search,
+    searchAsync: searchAsync,
+    warm: warm,
     readySearch: readySearch,
     mark: mark,
     nest: nest,

@@ -149,15 +149,11 @@
     return layer;
   }
 
-  function ensureSearch(done) {
-    if (searchDoc) {
-      if (done) done(searchDoc);
-      return;
-    }
-    if (done) searchWait.push(done);
-    if (searchLoading) return;
-    searchLoading = true;
-    fetch('data/map-search.json').then(function (response) {
+  var searchPromise = null;
+  function loadSearch() {
+    if (searchDoc) return Promise.resolve(searchDoc);
+    if (searchPromise) return searchPromise;
+    searchPromise = fetch('data/map-search.json').then(function (response) {
       if (!response.ok) throw new Error('search');
       return response.json();
     }).then(function (data) {
@@ -168,7 +164,25 @@
       searchWait = [];
       wait.forEach(function (fn) { fn(searchDoc); });
       if (root.map && boulderOn()) draw(root.map);
-    }).catch(function () { searchLoading = false; searchWait = []; });
+      return data;
+    }).catch(function (err) {
+      searchLoading = false;
+      searchPromise = null;
+      searchWait = [];
+      throw err;
+    });
+    return searchPromise;
+  }
+
+  function ensureSearch(done) {
+    if (searchDoc) {
+      if (done) done(searchDoc);
+      return;
+    }
+    if (done) searchWait.push(done);
+    if (searchLoading) return;
+    searchLoading = true;
+    loadSearch().catch(function () {});
   }
 
   function ensureTreks(done) {
@@ -502,6 +516,7 @@
     grades: function () { return ORDER.slice(); },
     emptyClimbKind: emptyClimbKind,
     search: search,
+    loadSearch: loadSearch,
     discover: discover,
     flyTo: flyTo,
     draw: draw

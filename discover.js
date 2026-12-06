@@ -204,7 +204,8 @@
     function finish() { pending -= 1; if (!pending) done(); }
     if (!catalog) {
       pending += 1;
-      fetch('data/map-search.json').then(function (r) { return r.json(); }).then(function (data) {
+      var load = root.SummitLayers && SummitLayers.loadSearch ? SummitLayers.loadSearch() : fetch('data/map-search.json').then(function (r) { return r.json(); });
+      load.then(function (data) {
         catalog = data;
         finish();
       }).catch(finish);
@@ -223,10 +224,6 @@
         root.SummitC2C = data;
         finish();
       }).catch(finish);
-    }
-    if (root.SummitRanges && !SummitRanges.ready()) {
-      pending += 1;
-      SummitRanges.ensureDisplay(function () { finish(); });
     }
     if (!pending) done();
   }

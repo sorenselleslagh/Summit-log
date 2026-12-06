@@ -5,7 +5,12 @@
   "main": "index.html",
   "scripts": {
     "start": "npx serve .",
+    "build": "node scripts/build-app.mjs",
     "test": "node test/data.test.js && node test/collections.test.js && node test/partners.test.js && node test/account.test.js && node test/profile.test.js && node test/push.test.js && node test/ranges.test.js"
   },
-  "private": true
+  "private": true,
+  "devDependencies": {
+    "@supabase/supabase-js": "^2.119.0",
+    "esbuild": "^0.28.2"
+  }
 }
