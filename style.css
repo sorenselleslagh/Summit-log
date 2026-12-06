@@ -1702,6 +1702,159 @@ p { margin: 0.25rem 0; }
 
 .logbook-foot { display: flex; flex-direction: column; gap: 0.5rem; margin-top: 0.9rem; }
 
+#logbook-timeline .mine-tools { gap: 0.35rem; }
+#logbook-timeline #logbook-search {
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid rgba(241, 245, 249, 0.16);
+  border-radius: 0;
+  padding-left: 0;
+  padding-right: 0;
+}
+#logbook-timeline .chip {
+  background: transparent;
+  border: 1px solid rgba(241, 245, 249, 0.16);
+  color: var(--muted);
+  font-weight: 500;
+  min-height: 32px;
+  font-size: 0.78rem;
+  box-shadow: none;
+}
+#logbook-timeline .chip.active {
+  background: rgba(184, 230, 216, 0.16);
+  color: #e7fff7;
+  border-color: transparent;
+}
+
+.timeline { position: relative; padding: 0.15rem 0 0.5rem; }
+.timeline::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: rgba(241, 245, 249, 0.28);
+}
+.timeline-pin {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  min-height: 0;
+  margin: 0;
+  padding: 0.1rem 0 0.35rem;
+  background: var(--bg);
+  font-family: Fraunces, serif;
+  font-size: 1.7rem;
+  font-weight: 560;
+  letter-spacing: -0.04em;
+  line-height: 1;
+  text-transform: lowercase;
+}
+.timeline-pin.is-quiet { padding: 0; background: none; }
+.timeline-year {
+  position: relative;
+  z-index: 1;
+  margin: 0.35rem 0 0;
+  font-family: Fraunces, serif;
+  font-size: 3.1rem;
+  font-weight: 560;
+  letter-spacing: -0.05em;
+  line-height: 0.9;
+}
+.timeline-month {
+  position: relative;
+  z-index: 1;
+  margin: 0.85rem 0 0.2rem;
+  font-family: Fraunces, serif;
+  font-size: 2.15rem;
+  font-weight: 560;
+  letter-spacing: -0.04em;
+  line-height: 1;
+  text-transform: lowercase;
+}
+.timeline-entry {
+  position: relative;
+  z-index: 1;
+  width: 44%;
+  margin: 0.75rem 0;
+}
+.timeline-entry.side-left { margin-right: auto; }
+.timeline-entry.side-right { margin-left: auto; }
+.timeline-entry.is-large { width: 58%; }
+.timeline-entry.is-small { width: 38%; }
+.timeline-tile {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-height: 0;
+  padding: 0 0 0.7rem;
+  border: none;
+  border-radius: 22px;
+  overflow: hidden;
+  text-align: left;
+  color: #17211c;
+}
+.tint-mountaineering .timeline-tile { background: #d5f3ea; }
+.tint-rock .timeline-tile { background: #f8d5e3; }
+.tint-hiking .timeline-tile { background: #f6e6c4; }
+.timeline-photo {
+  display: block;
+  width: 100%;
+  height: 132px;
+  object-fit: cover;
+  background: #c9d4cf;
+}
+.timeline-entry.is-small .timeline-photo { height: 84px; }
+.timeline-entry.is-large .timeline-photo { height: 176px; }
+.timeline-kicker {
+  display: block;
+  padding: 0.55rem 0.75rem 0;
+  font-family: Fraunces, serif;
+  font-size: 1.28rem;
+  font-weight: 560;
+  line-height: 1;
+  letter-spacing: -0.03em;
+  text-transform: lowercase;
+}
+.timeline-name {
+  display: block;
+  padding: 0.28rem 0.75rem 0;
+  font-size: 1.02rem;
+  font-weight: 750;
+  line-height: 1.15;
+}
+.timeline-facts {
+  display: block;
+  padding: 0.28rem 0.75rem 0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.66rem;
+  letter-spacing: 0.01em;
+  line-height: 1.35;
+}
+.timeline-empty { padding: 1.2rem 0 0.4rem; }
+.timeline-empty-kicker {
+  font-family: Fraunces, serif;
+  font-size: 2.8rem;
+  font-weight: 560;
+  letter-spacing: -0.04em;
+  line-height: 0.9;
+  text-transform: lowercase;
+}
+.timeline-empty h3 { margin: 0.45rem 0 0.35rem; font-size: 1.35rem; }
+.timeline-empty p:last-child { color: var(--muted); max-width: 28rem; }
+
+#logbook-detail:not(.hidden) .plan-sheet {
+  animation: log-open 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+@keyframes log-open {
+  from { opacity: 0; transform: scale(0.96); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #logbook-detail:not(.hidden) .plan-sheet { animation: none; }
+}
+
 #logbook-views { margin: 0.4rem 0 0.9rem; }
 #logbook-views button { flex: 1; font-size: 0.82rem; padding: 0.4rem 0.2rem; }
 #logbook-map { height: 320px; border-radius: 16px; overflow: hidden; border: 1px solid var(--border); }

@@ -1050,6 +1050,135 @@ function renderPlanCard(item) {
   return row;
 }
 
+function timelineStamp(iso) {
+  if (!iso) return '';
+  var text = String(iso);
+  var parts = text.slice(0, 10).split('-');
+  var months = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
+  var month = months[Number(parts[1]) - 1];
+  if (!month || parts.length < 3) return text.slice(0, 10);
+  var label = month + ' ' + Number(parts[2]);
+  var time = text.match(/T(\d{2}):(\d{2})/);
+  if (time) {
+    var hour = Number(time[1]);
+    var suffix = hour >= 12 ? 'PM' : 'AM';
+    var h12 = hour % 12 || 12;
+    label += ', ' + h12 + (time[2] === '00' ? '' : ':' + time[2]) + ' ' + suffix;
+  }
+  return label;
+}
+
+function timelineMonthName(iso) {
+  var names = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
+  var month = Number(String(iso || '').slice(5, 7));
+  return names[month - 1] || '';
+}
+
+function timelineSize(item) {
+  var elevation = Number(item.elevation);
+  if (item.kind === 'peak' && elevation >= 3000) return 'large';
+  if (item.notes && item.notes.length > 80) return 'large';
+  if (item.kind === 'hike' && Number(item.distance) >= 20) return 'large';
+  return 'small';
+}
+
+function timelineTint(item) {
+  if (item.activityType === 'rock') return 'rock';
+  if (item.activityType === 'hiking') return 'hiking';
+  return 'mountaineering';
+}
+
+function timelineTopo(item) {
+  var lat = Number(item.lat);
+  var lng = Number(item.lng);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+    lat = 45.832;
+    lng = 6.865;
+  }
+  var pad = 0.045;
+  var bbox = [lng - pad, lat - pad, lng + pad, lat + pad].join(',');
+  return 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/export?bbox=' +
+    encodeURIComponent(bbox) + '&bboxSR=4326&size=640,800&format=jpg&f=image';
+}
+
+function timelineFacts(item) {
+  var height = item.kind !== 'route' && Number(item.elevation) > 0 ? item.elevation + ' m' : '';
+  return [timelineStamp(item.date), height, item.grade || '', item.partnersWith || ''].filter(Boolean).join(' · ');
+}
+
+function timelineEmpty(narrowed) {
+  if (narrowed) return el('p', { class: 'muted', text: 'Nothing matches.' });
+  return el('div', { class: 'timeline-empty' },
+    el('p', { class: 'timeline-empty-kicker', text: 'logbook' }),
+    el('h3', { text: 'Your first day out belongs here.' }),
+    el('p', { text: 'Log a summit, a route, or a walk. The timeline keeps the day, the place, and who you went with.' })
+  );
+}
+
+function renderTimeline(done) {
+  var nodes = [el('div', { class: 'timeline-pin', id: 'timeline-pin', text: '' })];
+  var year = '';
+  var month = '';
+  done.forEach(function (item, index) {
+    var iso = item.date || item.createdAt || '';
+    var nextYear = iso.slice(0, 4);
+    var nextMonth = iso.slice(0, 7);
+    if (nextYear && nextYear !== year) {
+      year = nextYear;
+      nodes.push(el('h2', { class: 'timeline-year', text: year }));
+    }
+    if (nextMonth && nextMonth !== month) {
+      month = nextMonth;
+      var label = timelineMonthName(iso);
+      if (label) nodes.push(el('h3', { class: 'timeline-month', text: label }));
+    }
+    var photo = el('img', { class: 'timeline-photo', alt: '', src: timelineTopo(item) });
+    var facts = timelineFacts(item);
+    var tile = el('button', {
+      class: 'timeline-tile',
+      type: 'button',
+      'data-action': 'memory',
+      'data-id': item.id
+    },
+      photo,
+      el('span', { class: 'timeline-kicker', text: item.activityType || 'mountaineering' }),
+      el('strong', { class: 'timeline-name', text: item.name }),
+      facts ? el('span', { class: 'timeline-facts', text: facts }) : null
+    );
+    nodes.push(el('article', {
+      class: 'timeline-entry is-' + timelineSize(item) + ' tint-' + timelineTint(item) + ' side-' + (index % 2 ? 'right' : 'left'),
+      'data-id': item.id
+    }, tile));
+  });
+  return el('div', { class: 'timeline' }, nodes);
+}
+
+function bindTimelinePin() {
+  var main = document.querySelector('#app main');
+  if (!main || main.dataset.timelinePin) return;
+  main.dataset.timelinePin = '1';
+  main.addEventListener('scroll', syncTimelinePin, { passive: true });
+}
+
+function syncTimelinePin() {
+  var pin = document.getElementById('timeline-pin');
+  var labels = document.querySelectorAll('#logbook-list .timeline-month');
+  var main = document.querySelector('#app main');
+  if (!pin || !labels.length || !main) return;
+  if (main.scrollTop < 24) {
+    pin.textContent = '';
+    pin.classList.add('is-quiet');
+    return;
+  }
+  var edge = pin.getBoundingClientRect().bottom || main.getBoundingClientRect().top;
+  var current = '';
+  labels.forEach(function (label) {
+    if (label.getBoundingClientRect().top <= edge + 4) current = label.textContent;
+  });
+  pin.textContent = current || labels[0].textContent;
+  pin.classList.toggle('is-quiet', !pin.textContent);
+}
+
 function renderMine() {
   var planList = document.getElementById('plan-list');
   var bookList = document.getElementById('logbook-list');
@@ -1069,22 +1198,13 @@ function renderMine() {
     var done = Lgc.doneOrder(items).filter(matchesLogbook);
     var filtered = Object.keys(mineKinds).some(function (kind) { return mineKinds[kind]; });
     var search = document.getElementById('logbook-search');
-    var empty = (search && search.value.trim()) || filtered
-      ? 'Nothing matches.'
-      : 'Nothing in the logbook yet. Mark a plan as done, or log something you already did.';
-    bookList.replaceChildren.apply(bookList, done.length
-      ? done.map(renderItemCard)
-      : [el('p', { class: 'muted', text: empty })]);
-    paintLogPhotos(done);
+    var narrowed = !!((search && search.value.trim()) || filtered);
+    bookList.replaceChildren(done.length ? renderTimeline(done) : timelineEmpty(narrowed));
+    if (done.length) paintLogPhotos(done);
+    bindTimelinePin();
+    syncTimelinePin();
     refreshLogbookView(done);
   }
-  var stats = Lgc.computeStats(doneItems());
-  var peakCount = document.getElementById('peak-count');
-  if (peakCount) peakCount.textContent = String(stats.peaks);
-  var routeCount = document.getElementById('route-count');
-  if (routeCount) routeCount.textContent = String(stats.routes);
-  var hikeCount = document.getElementById('hike-count');
-  if (hikeCount) hikeCount.textContent = String(stats.hikes);
   renderResume();
   syncAreas();
   updateMapMarkers();
@@ -4798,11 +4918,9 @@ function paintLogPhotos(done) {
   if (!Photos) return;
   done.forEach(function (item) {
     Photos.list(item.id).then(function (rows) {
-      var card = document.querySelector('#logbook-list [data-id="' + item.id + '"]');
-      if (!card || !rows.length || card.querySelector('.memory-strip')) return;
-      var img = el('img', { class: 'memory-strip', alt: '' });
+      var img = document.querySelector('#logbook-list [data-id="' + item.id + '"] .timeline-photo');
+      if (!img || !rows.length) return;
       img.src = URL.createObjectURL(rows[0].blob);
-      card.insertBefore(img, card.firstChild);
     }).catch(function () {});
   });
 }
