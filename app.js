@@ -2853,48 +2853,146 @@ function showObjective(objective) {
   if (mainEl) mainEl.scrollTop = 0;
 }
 
+function markedName(text, query) {
+  var parts = window.SummitRanges && SummitRanges.mark ? SummitRanges.mark(text, query) : [{ text: text, match: false }];
+  var span = el('span', { class: 'suggestion-name' });
+  parts.forEach(function (part) {
+    if (!part.text) return;
+    span.appendChild(part.match ? el('mark', { text: part.text }) : document.createTextNode(part.text));
+  });
+  return span;
+}
+
+function suggestHits(query) {
+  var hits = [];
+  if (window.SummitRanges && SummitRanges.search) {
+    SummitRanges.search(query).forEach(function (hit) {
+      if (hit.type === 'peak' || hit.type === 'route') hits.push(hit);
+    });
+  }
+  if (window.SummitLayers && SummitLayers.search) {
+    SummitLayers.search(query).forEach(function (hit) {
+      if (hit.type === 'area') hits.push(hit);
+    });
+  }
+  Partners.searchObjectives(objectiveCatalog, query, 6).forEach(function (objective) {
+    hits.push({
+      type: objective.kind === 'hike' ? 'trek' : 'peak',
+      id: objective.id,
+      name: objective.name,
+      score: Partners.scoreObjective(query, objective),
+      elevation: objective.elevation,
+      subrange: objective.region || objective.range || '',
+      objective: objective
+    });
+  });
+  return window.SummitRanges && SummitRanges.nest ? SummitRanges.nest(hits) : [];
+}
+
+function objectiveFromHit(hit) {
+  if (!hit) return null;
+  if (hit.objective) return hit.objective;
+  if (hit.type === 'route') {
+    var digits = String(hit.url || '').match(/(\d+)\/?$/);
+    return {
+      id: digits ? 'route:' + digits[1] : '',
+      name: hit.name,
+      kind: 'route',
+      grade: hit.grade || '',
+      peakId: hit.peakId ? 'range:' + hit.peakId : '',
+      peakName: hit.peakName || '',
+      elevation: hit.elevation,
+      subrange: hit.subrange || ''
+    };
+  }
+  if (hit.type === 'area') {
+    return { id: hit.id ? 'area:' + hit.id : '', name: hit.name, kind: 'area', range: hit.areaName || '' };
+  }
+  return {
+    id: hit.id && String(hit.id).indexOf('osm-') === 0 ? 'range:' + hit.id : (hit.id || ''),
+    name: hit.name,
+    kind: hit.type === 'trek' ? 'hike' : 'peak',
+    elevation: hit.elevation,
+    subrange: hit.subrange || ''
+  };
+}
+
+function renderSuggestList(list, input, rows, query, idPrefix) {
+  suggestionIndex = -1;
+  var option = 0;
+  var nodes = rows.map(function (row) {
+    if (row.kind === 'label') return el('li', { class: 'suggestion-group', text: row.text });
+    if (row.kind === 'free') {
+      var free = el('button', {
+        type: 'button', role: 'option', id: idPrefix + option,
+        'data-free': '1', 'aria-selected': 'false'
+      }, el('span', { class: 'suggestion-name', text: 'Search for “' + query + '”' }));
+      option += 1;
+      return el('li', null, free);
+    }
+    var hit = row.hit;
+    var index = option;
+    option += 1;
+    var meta = hit.type === 'route'
+      ? [hit.grade, hit.elevation ? hit.elevation + ' m' : '', hit.subrange || hit.peakName].filter(Boolean).join(' · ')
+      : [hit.elevation ? hit.elevation + ' m' : '', hit.subrange || ''].filter(Boolean).join(' · ');
+    var button = el('button', {
+      type: 'button',
+      role: 'option',
+      id: idPrefix + index,
+      'data-suggest': String(index),
+      'aria-selected': 'false'
+    },
+      el('span', { class: 'suggestion-top' },
+        markedName(hit.name, query),
+        el('span', { class: 'badge', text: Partners.kindLabel(hit.type === 'trek' ? 'hike' : hit.type === 'peak' ? 'peak' : hit.type) })
+      ),
+      meta ? el('span', { class: 'suggestion-meta', text: meta }) : null
+    );
+    return el('li', { class: row.nested ? 'suggestion-nested' : '' }, button);
+  });
+  var choices = nodes.filter(function (node) { return node.querySelector && node.querySelector('[role="option"]'); });
+  if (choices.length) {
+    suggestionIndex = 0;
+    choices[0].querySelector('[role="option"]').setAttribute('aria-selected', 'true');
+  }
+  input.setAttribute('aria-expanded', choices.length ? 'true' : 'false');
+  list.replaceChildren.apply(list, nodes);
+  return choices.length;
+}
+
+var partnerSuggestRows = [];
+
 function renderSuggestions() {
   var input = document.getElementById('objective-query');
   var list = document.getElementById('objective-suggestions');
   if (!input || !list) return;
-  var matches = Partners.searchObjectives(objectiveCatalog, input.value, 8);
-  suggestionIndex = matches.length ? 0 : -1;
-  input.setAttribute('aria-expanded', matches.length ? 'true' : 'false');
-  if (!matches.length) {
+  var query = input.value.trim();
+  if (query.length < 2) {
+    partnerSuggestRows = [];
+    suggestionIndex = -1;
+    input.setAttribute('aria-expanded', 'false');
     list.replaceChildren();
     return;
   }
-  list.replaceChildren.apply(list, matches.map(function (objective, index) {
-    var button = el('button', {
-      type: 'button',
-      role: 'option',
-      id: 'objective-option-' + index,
-      'data-objective': objective.id,
-      'aria-selected': index === 0 ? 'true' : 'false'
-    },
-      el('span', { class: 'suggestion-top' },
-        el('span', { class: 'suggestion-name', text: objective.name }),
-        el('span', { class: 'badge', text: Partners.kindLabel(objective.kind) })
-      ),
-      el('span', { class: 'suggestion-meta' },
-        el('span', { text: Partners.detailLine(objective) }),
-        el('span', { text: objective.range || '' })
-      )
-    );
-    return el('li', null, button);
-  }));
+  if (window.SummitRanges && !SummitRanges.readySearch()) {
+    list.replaceChildren(el('li', null, el('p', { class: 'muted suggest-wait', text: 'Looking up the Alps…' })));
+    SummitRanges.ensureSearch(function () { renderSuggestions(); });
+    return;
+  }
+  var rows = suggestHits(query);
+  if (query) rows.push({ kind: 'free' });
+  partnerSuggestRows = rows;
+  renderSuggestList(list, input, rows, query, 'objective-option-');
 }
 
-function openSuggestion(id) {
-  var found = null;
-  objectiveCatalog.forEach(function (objective) {
-    if (objective.id === id) found = objective;
-  });
+function openSuggestion(hit, freeText) {
   var list = document.getElementById('objective-suggestions');
   if (list) list.replaceChildren();
   var input = document.getElementById('objective-query');
   if (input) input.setAttribute('aria-expanded', 'false');
-  if (found) showObjective(found);
+  var objective = hit ? objectiveFromHit(hit) : { id: '', name: freeText, kind: 'peak' };
+  if (objective && objective.name) showObjective(objective);
 }
 
 function yourLevelText() {
@@ -3047,6 +3145,23 @@ function queuePeopleFor(objective) {
     });
   }
   Partners.demoQueue(objective).forEach(function (person) { people.push(person); });
+  if (objective.peakName && Partners.fold(objective.peakName) !== Partners.fold(objective.name)) {
+    Partners.demoQueue({ name: objective.peakName }).forEach(function (person) { people.push(person); });
+  }
+  memberships.forEach(function (item) {
+    if (!Partners.matchesObjective(item, objective)) return;
+    if (people.some(function (person) { return person.id === 'you'; })) return;
+    people.unshift({
+      id: 'you',
+      demo: false,
+      name: currentUser || 'You',
+      initials: yourInitials(),
+      level: yourLevelText(),
+      dates: item.dates,
+      note: item.note,
+      logs: yourSharedLogs(item)
+    });
+  });
   if (window.SummitChat && SummitChat.peopleFor) {
     SummitChat.peopleFor(objective).forEach(function (person) { people.push(person); });
   }
@@ -3174,6 +3289,7 @@ function saveQueuePlace() {
   if (!activeObjective) return;
   memberships = Store.saveMemberships(Partners.upsertMembership(memberships, {
     objectiveId: activeObjective.id,
+    peakId: activeObjective.peakId || '',
     objectiveName: activeObjective.name,
     dates: document.getElementById('join-dates').value,
     note: document.getElementById('join-note').value,
@@ -3208,31 +3324,66 @@ function startPartnerFrom(id) {
   showObjective(objective);
 }
 
+var climbSuggestRows = [];
+var climbPick = null;
+
+function renderClimbSuggestions() {
+  var input = document.getElementById('climb-query');
+  var list = document.getElementById('climb-matches');
+  if (!input || !list) return;
+  var query = input.value.trim();
+  if (climbPick && Partners.fold(climbPick.name) !== Partners.fold(query)) climbPick = null;
+  if (query.length < 2) {
+    climbSuggestRows = [];
+    input.setAttribute('aria-expanded', 'false');
+    list.replaceChildren();
+    return;
+  }
+  if (window.SummitRanges && !SummitRanges.readySearch()) {
+    list.replaceChildren(el('li', null, el('p', { class: 'muted suggest-wait', text: 'Looking up the Alps…' })));
+    SummitRanges.ensureSearch(function () { renderClimbSuggestions(); });
+    return;
+  }
+  var rows = suggestHits(query);
+  if (query) rows.push({ kind: 'free' });
+  climbSuggestRows = rows;
+  renderSuggestList(list, input, rows, query, 'climb-option-');
+}
+
+function applyClimbPick(hit, freeText) {
+  var input = document.getElementById('climb-query');
+  var list = document.getElementById('climb-matches');
+  var objective = hit ? objectiveFromHit(hit) : { id: '', name: freeText, kind: 'peak' };
+  climbPick = objective && objective.name ? objective : null;
+  if (input && climbPick) input.value = climbPick.name;
+  if (list) list.replaceChildren();
+  if (input) input.setAttribute('aria-expanded', 'false');
+}
+
 function bindClimbRequest() {
   var query = document.getElementById('climb-query');
   var matches = document.getElementById('climb-matches');
   var send = document.getElementById('climb-send');
   if (!query || !matches || !send) return;
-  query.addEventListener('input', function () {
-    var q = query.value.trim().toLowerCase();
-    matches.replaceChildren();
-    if (q.length < 2) return;
-    var names = [];
-    function add(name) {
-      if (!name || names.indexOf(name) !== -1) return;
-      if (name.toLowerCase().indexOf(q) === -1) return;
-      names.push(name);
-    }
-    plannedItems().forEach(function (item) { add(item.name); });
-    objectiveCatalog.forEach(function (row) { add(row && row.name ? row.name : ''); });
-    names.slice(0, 6).forEach(function (name) {
-      var button = el('button', { type: 'button', text: name });
-      button.addEventListener('click', function () {
-        query.value = name;
-        matches.replaceChildren();
-      });
-      matches.appendChild(el('li', {}, button));
-    });
+  query.setAttribute('role', 'combobox');
+  query.setAttribute('aria-autocomplete', 'list');
+  query.setAttribute('aria-controls', 'climb-matches');
+  query.addEventListener('focus', function () {
+    if (window.SummitRanges) SummitRanges.ensureSearch(function () { renderClimbSuggestions(); });
+  });
+  query.addEventListener('input', renderClimbSuggestions);
+  query.addEventListener('keydown', function (event) {
+    var picked = moveSuggest(query, 'climb-matches', event);
+    if (picked === undefined || event.key !== 'Enter') return;
+    if (!picked || picked.getAttribute('data-free') === '1') applyClimbPick(null, query.value.trim());
+    else applyClimbPick(suggestHitAt(picked, climbSuggestRows), query.value.trim());
+  });
+  matches.addEventListener('mousedown', function (event) { event.preventDefault(); });
+  matches.addEventListener('click', function (event) {
+    var button = event.target.closest ? event.target.closest('[role="option"]') : null;
+    if (!button) return;
+    if (button.getAttribute('data-free') === '1') applyClimbPick(null, query.value.trim());
+    else applyClimbPick(suggestHitAt(button, climbSuggestRows), query.value.trim());
   });
   send.addEventListener('click', function () {
     var name = query.value.trim();
@@ -3242,15 +3393,18 @@ function bindClimbRequest() {
       return;
     }
     if (!window.SummitChat || !SummitChat.sendClimb) return;
-    var match = null;
-    objectiveCatalog.forEach(function (row) {
-      if (row && Partners.fold(row.name) === Partners.fold(name)) match = row;
-    });
+    var picked = climbPick && Partners.fold(climbPick.name) === Partners.fold(name) ? climbPick : null;
+    var match = picked;
+    if (!match) {
+      objectiveCatalog.forEach(function (row) {
+        if (row && Partners.fold(row.name) === Partners.fold(name)) match = row;
+      });
+    }
     var planned = null;
     plannedItems().forEach(function (item) {
       if (Partners.fold(item.name) === Partners.fold(name)) planned = item;
     });
-    var route = (planned && planned.routeName) || '';
+    var route = match && match.kind === 'route' ? match.name : ((planned && planned.routeName) || '');
     var elevation = match && typeof match.elevation === 'number' ? match.elevation : (planned ? planned.elevation : null);
     var photo = '';
     if (collectionData && collectionData.peaks) {
@@ -3268,20 +3422,17 @@ function bindClimbRequest() {
       kind: (match && match.kind) || (planned && planned.kind) || 'peak',
       route: route,
       elevation: elevation,
-      photo: photo
+      photo: photo,
+      objectiveId: match && match.id || '',
+      peakId: match && (match.peakId || (match.kind === 'peak' ? match.id : '')) || ''
     });
   });
 }
 
 bindClimbRequest();
 
-document.getElementById('objective-query').addEventListener('input', function () {
-  suggestionIndex = -1;
-  renderSuggestions();
-});
-
-document.getElementById('objective-query').addEventListener('keydown', function (event) {
-  var options = document.querySelectorAll('#objective-suggestions [role="option"]');
+function moveSuggest(input, listId, event) {
+  var options = document.querySelectorAll('#' + listId + ' [role="option"]');
   if (event.key === 'ArrowDown' && options.length) {
     event.preventDefault();
     suggestionIndex = Math.min(options.length - 1, suggestionIndex + 1);
@@ -3290,18 +3441,56 @@ document.getElementById('objective-query').addEventListener('keydown', function 
     suggestionIndex = Math.max(0, suggestionIndex - 1);
   } else if (event.key === 'Enter') {
     event.preventDefault();
-    var pick = options[suggestionIndex] || options[0];
-    if (pick) openSuggestion(pick.getAttribute('data-objective'));
-    return;
+    return options[suggestionIndex] || options[0] || null;
   } else if (event.key === 'Escape') {
-    document.getElementById('objective-suggestions').replaceChildren();
-    event.target.setAttribute('aria-expanded', 'false');
-    return;
-  } else return;
+    var list = document.getElementById(listId);
+    if (list) list.replaceChildren();
+    input.setAttribute('aria-expanded', 'false');
+    suggestionIndex = -1;
+    return null;
+  } else return undefined;
   Array.prototype.forEach.call(options, function (option, index) {
     option.setAttribute('aria-selected', index === suggestionIndex ? 'true' : 'false');
   });
-  if (options[suggestionIndex]) event.target.setAttribute('aria-activedescendant', options[suggestionIndex].id);
+  if (options[suggestionIndex]) input.setAttribute('aria-activedescendant', options[suggestionIndex].id);
+  return undefined;
+}
+
+function suggestHitAt(button, rows) {
+  if (!button || button.getAttribute('data-free') === '1') return null;
+  var index = Number(button.getAttribute('data-suggest'));
+  var seen = -1;
+  var hit = null;
+  (rows || []).forEach(function (item) {
+    if (!item || item.kind === 'label') return;
+    seen += 1;
+    if (seen === index) hit = item.hit || null;
+  });
+  return hit;
+}
+
+function pickSuggest(button, rows, freeText) {
+  if (!button || button.getAttribute('data-free') === '1') {
+    if (freeText) openSuggestion(null, freeText);
+    return;
+  }
+  var hit = suggestHitAt(button, rows);
+  if (hit) openSuggestion(hit, freeText);
+}
+
+document.getElementById('objective-query').addEventListener('focus', function () {
+  if (window.SummitRanges) SummitRanges.ensureSearch(function () { renderSuggestions(); });
+});
+
+document.getElementById('objective-query').addEventListener('input', function () {
+  suggestionIndex = -1;
+  renderSuggestions();
+});
+
+document.getElementById('objective-query').addEventListener('keydown', function (event) {
+  var picked = moveSuggest(event.target, 'objective-suggestions', event);
+  if (picked === undefined) return;
+  if (event.key === 'Enter') pickSuggest(picked, partnerSuggestRows, event.target.value.trim());
 });
 
 document.getElementById('objective-suggestions').addEventListener('mousedown', function (event) {
@@ -3309,9 +3498,9 @@ document.getElementById('objective-suggestions').addEventListener('mousedown', f
 });
 
 document.getElementById('objective-suggestions').addEventListener('click', function (event) {
-  var button = event.target.closest ? event.target.closest('[data-objective]') : null;
+  var button = event.target.closest ? event.target.closest('[role="option"]') : null;
   if (!button) return;
-  openSuggestion(button.getAttribute('data-objective'));
+  pickSuggest(button, partnerSuggestRows, document.getElementById('objective-query').value.trim());
 });
 
 document.getElementById('objective-back').addEventListener('click', function () {

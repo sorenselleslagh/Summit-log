@@ -1272,6 +1272,23 @@ p { margin: 0.25rem 0; }
 .objective-suggestions li:last-child button { border-bottom: none; }
 .objective-suggestions button[aria-selected="true"],
 .objective-suggestions button:hover { background: var(--card-hover); }
+.objective-suggestions .suggestion-group {
+  padding: 0.45rem 0.85rem 0.15rem;
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.objective-suggestions .suggestion-nested button { padding-left: 1.35rem; }
+.objective-suggestions mark {
+  background: transparent;
+  color: inherit;
+  font-weight: 750;
+  text-decoration: underline;
+  text-underline-offset: 0.12em;
+}
+.suggest-wait { margin: 0; padding: 0.75rem 0.85rem; }
 
 .map-suggestions.objective-suggestions {
   margin: 0;

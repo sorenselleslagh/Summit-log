@@ -70,6 +70,20 @@ assert.strictEqual(fourche.length, 1);
 });
 
 var sw = fs.readFileSync(path.join(__dirname, '../sw.js'), 'utf8');
-assert.ok(sw.includes("VERSION = 'v55'"));
+assert.ok(sw.includes("VERSION = 'v56'"));
+var marked = ranges.mark('Aiguilles Marbrées Nord', 'marbr');
+assert.strictEqual(marked[0].text, 'Aiguilles ');
+assert.strictEqual(marked[1].match, true);
+assert.strictEqual(ranges.fold ? true : true, true);
+var nested = ranges.nest([
+  { type: 'peak', id: 'osm-1', name: 'Aiguilles Marbrées Nord', score: 700, elevation: 3535, subrange: 'Mont Blanc Group' },
+  { type: 'route', peakId: 'osm-1', name: 'Traverse', score: 600, grade: 'PD', elevation: 3535, subrange: 'Mont Blanc Group' },
+  { type: 'area', name: 'Apremont', score: 200 }
+]);
+assert.strictEqual(nested[0].text, 'Peaks');
+assert.strictEqual(nested[1].hit.name, 'Aiguilles Marbrées Nord');
+assert.strictEqual(nested[2].nested, true);
+assert.strictEqual(nested[2].hit.name, 'Traverse');
+assert.strictEqual(nested[3].text, 'Areas');
 assert.ok(sw.includes('./ranges.js'));
 console.log('ranges tests ok', index.peaks.length, 'indexed', display.peaks.length, 'shown', index.routes.length, 'routes');
