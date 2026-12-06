@@ -1,0 +1,10 @@
+{
+  "ranges": [
+    {
+      "id": "alps",
+      "name": "Alps",
+      "search": "data/ranges/alps/search.json",
+      "display": "data/ranges/alps/display.json"
+    }
+  ]
+}

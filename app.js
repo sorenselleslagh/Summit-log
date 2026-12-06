@@ -686,6 +686,7 @@ function enterExploreMap() {
   renderExploreSheet();
   applySheetSnap(false);
   if (window.SummitDiscover && SummitDiscover.place) SummitDiscover.place();
+  if (window.SummitRanges) SummitRanges.ensureDisplay(function () { if (map) updateMapMarkers(); });
   setTimeout(function () {
     sizeExploreMap();
     showAlps();
@@ -1698,6 +1699,12 @@ function confirmPlan(place, options) {
   return entry;
 }
 
+function peakInCollection(peak) {
+  if (!peak || !collectionData || !collectionData.peaks) return false;
+  return collectionData.peaks.some(function (item) {
+    return item.id === peak.id || (item.wikidata && item.wikidata === peak.wikidata);
+  });
+}
 function placeForPeak(peak) {
   return {
     name: peak.name,
@@ -1706,7 +1713,7 @@ function placeForPeak(peak) {
     lng: peak.lng,
     elevation: peak.elevation,
     note: '',
-    collectionId: collectionData ? collectionData.id : ''
+    collectionId: peakInCollection(peak) ? collectionData.id : ''
   };
 }
 
@@ -2332,13 +2339,28 @@ function mapFeatures() {
   }
   if (showPeaks && collectionData) {
     var pool = dedupedMapPeaks();
+    var seenPeak = {};
     pool.forEach(function (peak) {
       if (!featureMatchesQuery(peak.name)) return;
       var planned = alreadyPlanned(peak.name);
       var done = Col.isSummited(peak, doneItems());
       if (!passesPersonal(planned, done)) return;
+      if (peak.wikidata) seenPeak[peak.wikidata] = true;
+      seenPeak[Col.normName(peak.name)] = true;
       list.push({ type: 'peak', name: peak.name, lat: peak.lat, lng: peak.lng, peak: peak, planned: planned, done: done });
     });
+    if (window.SummitRanges) {
+      if (!SummitRanges.ready()) SummitRanges.ensureDisplay(function () { updateMapMarkers(); });
+      else SummitRanges.peaks().forEach(function (peak) {
+        if ((peak.wikidata && seenPeak[peak.wikidata]) || seenPeak[Col.normName(peak.name)]) return;
+        var named = featureMatchesQuery(peak.name) || (peak.aliases || []).some(function (alias) { return featureMatchesQuery(alias); });
+        if (!named) return;
+        var extraPlanned = alreadyPlanned(peak.name);
+        var extraDone = Col.isSummited(peak, doneItems());
+        if (!passesPersonal(extraPlanned, extraDone)) return;
+        list.push({ type: 'peak', name: peak.name, lat: peak.lat, lng: peak.lng, peak: peak, planned: extraPlanned, done: extraDone, extra: true });
+      });
+    }
   }
   if (showPeaks && mapFilter !== '4000') {
     plannedItems().concat(doneItems()).forEach(function (item) {
@@ -2418,8 +2440,9 @@ var liveMarkers = {};
 var appliedQuery = '';
 var appliedFilter = 'all';
 
-function addDivMarker(lat, lng, icon, onClick, key, animateIn) {
+function addDivMarker(lat, lng, icon, onClick, key, animateIn, tooltip) {
   var marker = L.marker([lat, lng], { icon: icon, keyboard: false });
+  if (tooltip) marker.bindTooltip(tooltip, { direction: 'top', opacity: 0.95, className: 'peak-tip' });
   marker.on('click', function (event) {
     suppressMapClick = true;
     if (event.originalEvent) L.DomEvent.stopPropagation(event.originalEvent);
@@ -2472,10 +2495,11 @@ function markerSpecs() {
   if (mapFilter === 'treks') updateMapSummary(trailCount, 'trails');
   else updateMapSummary(peakCount, 'peaks');
   var zoom = map.getZoom();
-  var source = zoom <= 6 ? (visible.length ? visible : features) : visible;
+  var source = zoom <= 8 ? (visible.length ? visible : features) : visible;
   var specs = [];
-  if (zoom <= 6) {
-    var cell = zoom <= 5 ? 1.4 : 0.7;
+  var extraCount = source.filter(function (feature) { return feature.extra; }).length;
+  if (zoom <= 8 || (zoom < 11 && extraCount > 220)) {
+    var cell = zoom <= 5 ? 1.4 : zoom <= 6 ? 0.7 : zoom <= 7 ? 0.35 : zoom <= 9 ? 0.12 : 0.06;
     var groups = {};
     source.forEach(function (feature) {
       var bucket = Math.floor(feature.lat / cell) + ':' + Math.floor(feature.lng / cell);
@@ -2514,7 +2538,7 @@ function markerSpecs() {
     return specs;
   }
   source.forEach(function (feature) {
-    if (zoom < 8 || feature.type === 'osm') {
+    if (feature.extra || zoom < 9 || feature.type === 'osm') {
       specs.push(dotSpec(feature, feature.lat, feature.lng, 'dot:' + featureKey(feature)));
       return;
     }
@@ -2539,6 +2563,7 @@ function dotSpec(feature, lat, lng, key) {
     key: key,
     lat: lat,
     lng: lng,
+    tooltip: feature.name || '',
     icon: L.divIcon({
       className: 'pin-dot' + markerClass(feature),
       html: '<span></span>',
@@ -2579,7 +2604,7 @@ function updateMapMarkers() {
       syncMarkerState(existing, spec.icon && spec.icon.options && spec.icon.options.className);
       return;
     }
-    addDivMarker(spec.lat, spec.lng, spec.icon, spec.onClick, spec.key, animate);
+    addDivMarker(spec.lat, spec.lng, spec.icon, spec.onClick, spec.key, animate, spec.tooltip);
   });
   markers = Object.keys(liveMarkers).map(function (key) { return liveMarkers[key]; });
   if (window.SummitLayers) SummitLayers.draw(map);
@@ -3484,14 +3509,29 @@ function c2cRoute(peak) {
   if (!doc || !doc.peaks || !peak) return null;
   return doc.peaks[peak.id] || null;
 }
-function routeTitle(peak) {
+function sourcedRoutes(peak) {
+  var list = [];
+  var seen = {};
+  function add(route) {
+    if (!route || !route.name || seen[route.name]) return;
+    seen[route.name] = true;
+    list.push(route);
+  }
+  (peak && peak.routes || []).forEach(add);
   var info = c2cRoute(peak);
-  var name = info && info.name ? info.name : peak.normalRoute;
-  return name ? 'Normal route ' + name : 'Normal route';
+  if (info && info.name) add(info);
+  if (peak && peak.normalRoute) add({ name: peak.normalRoute, grade: peak.grade || '', url: peak.sourceUrl || '' });
+  return list;
+}
+function routeTitle(peak) {
+  var routes = sourcedRoutes(peak);
+  if (!routes.length) return 'No sourced route';
+  return routes[0].name + (routes.length > 1 ? ' · +' + (routes.length - 1) + ' more' : '');
 }
 function routeGrade(peak) {
-  var info = c2cRoute(peak);
-  return info && info.grade ? info.grade : 'Grade unknown';
+  var routes = sourcedRoutes(peak);
+  if (routes[0] && routes[0].grade) return routes[0].grade;
+  return 'Grade unknown';
 }
 function routeGlacier(peak) {
   var info = c2cRoute(peak);
@@ -3503,6 +3543,24 @@ function routeLink(peak) {
   var href = info && info.url ? info.url : '';
   if (!href) return null;
   return el('a', { href: href, target: '_blank', rel: 'noopener noreferrer', text: 'Route info: Camptocamp' });
+}
+function routeBlock(peak) {
+  var routes = sourcedRoutes(peak);
+  var lines = routes.map(function (route) {
+    var label = route.name + (route.grade ? ' · ' + route.grade : '');
+    var link = route.url ? el('a', { href: route.url, target: '_blank', rel: 'noopener noreferrer', text: label }) : el('span', { text: label });
+    return el('p', null, link);
+  });
+  var primary = routes[0];
+  var view = primary ? Object.assign({}, peak, { normalRoute: primary.name, grade: primary.grade || peak.grade || '', sourceUrl: primary.url || peak.sourceUrl || '' }) : peak;
+  return el('div', { class: 'reference-data' },
+    el('p', { class: 'field-label', text: routes.length > 1 ? 'Routes' : 'Known route' }),
+    lines.length ? el('div', { class: 'route-list' }, lines) : el('p', { text: 'No sourced route is stored for this summit.' }),
+    el('p', { class: 'muted', text: 'Grades belong to the route they are written next to. Camptocamp text is CC BY-SA. Adding the mountain does not add the route.' }),
+    routes.length ? null : routeLink(peak),
+    primary ? useRouteButton(view) : null,
+    primary ? shareRouteButton(view) : null
+  );
 }
 
 function showPeakDetail(peak) {
@@ -3572,14 +3630,7 @@ function showPeakDetail(peak) {
     ),
     progress ? el('p', { class: 'muted', text: progress.done + ' of ' + progress.total + ' · ' + progressHost.name }) : null,
     el('div', { class: 'log-actions' }, backlogBtn, partnersBtn, sharePeakButton(peak)),
-    el('div', { class: 'reference-data' },
-      el('p', { class: 'field-label', text: 'Known route' }),
-      el('p', { text: peak.normalRoute ? peak.normalRoute + (peak.grade ? ' · ' + peak.grade : '') : 'No sourced route is stored for this summit.' }),
-      el('p', { class: 'muted', text: 'The grade, when there is one, belongs to that route. Adding the mountain does not add the route.' }),
-      routeLink(peak),
-      peak.normalRoute ? useRouteButton(peak) : null,
-      peak.normalRoute ? shareRouteButton(peak) : null
-    ),
+    routeBlock(peak),
     el('div', { class: 'log-actions' }, summited),
     el('h3', { text: 'Build up to this peak' }),
     el('p', { text: plan.note })
@@ -4943,7 +4994,7 @@ function progressHostFor(peak) {
     if (found || !collection.peaks) return;
     if (collection.peaks.some(function (item) { return item.id === peak.id; })) found = collection;
   });
-  return found || collectionData;
+  return found;
 }
 
 function collectionProgressText(collection) {
@@ -5666,39 +5717,55 @@ function mapSearchResults(query) {
     hits.push({
       type: objective.kind === 'hike' ? 'trek' : 'peak',
       name: objective.name,
+      score: score,
       bucket: score >= 1000 ? 3 : score >= 700 ? 2 : 1,
+      elevation: objective.elevation,
+      subrange: objective.region || '',
       objective: objective
     });
   });
+  if (window.SummitRanges && SummitRanges.search) {
+    SummitRanges.search(query).forEach(function (hit) { hits.push(hit); });
+  }
   if (window.SummitLayers && SummitLayers.search) {
     SummitLayers.search(query).forEach(function (hit) { hits.push(hit); });
   }
-  var order = { peak: 0, area: 1, trek: 2, hut: 3, circuit: 4, problem: 5 };
-  hits.sort(function (a, b) {
-    if ((b.bucket || 1) !== (a.bucket || 1)) return (b.bucket || 1) - (a.bucket || 1);
-    return (order[a.type] || 9) - (order[b.type] || 9);
-  });
-  var seen = {};
-  return hits.filter(function (hit) {
-    var key = hit.type + ':' + hit.name + ':' + (hit.areaName || '');
-    if (seen[key]) return false;
-    seen[key] = true;
-    return true;
-  }).slice(0, 20);
+  return hits;
 }
 function renderMapSuggestions() {
   var input = document.getElementById('map-query');
   var list = document.getElementById('map-suggestions');
   if (!input || !list) return;
-  mapHits = mapQuery ? mapSearchResults(mapQuery) : [];
-  input.setAttribute('aria-expanded', mapHits.length ? 'true' : 'false');
-  if (!mapHits.length) {
+  var raw = mapQuery ? mapSearchResults(mapQuery) : [];
+  var activity = window.SummitLayers ? SummitLayers.activity() : 'mountaineering';
+  var rows = window.SummitRanges ? SummitRanges.group(raw, activity, mapQuery) : raw.map(function (hit) { return { kind: 'hit', hit: hit }; });
+  mapHits = [];
+  input.setAttribute('aria-expanded', rows.some(function (row) { return row.kind === 'hit'; }) ? 'true' : 'false');
+  if (!rows.length) {
     list.replaceChildren();
     return;
   }
-  var labels = { peak: 'Peak', area: 'Climbing area', problem: 'Boulder problem', trek: 'Trek', hut: 'Hut', circuit: 'Circuit' };
-  list.replaceChildren.apply(list, mapHits.map(function (hit, index) {
-    var detail = hit.type === 'problem' ? [hit.grade, hit.areaName].filter(Boolean).join(' · ') : (hit.areaName || '');
+  var labels = { peak: 'Peak', route: 'Route', area: 'Climbing area', problem: 'Boulder problem', trek: 'Trek', hut: 'Hut', circuit: 'Circuit' };
+  list.replaceChildren.apply(list, rows.map(function (row) {
+    if (row.kind === 'label') return el('li', { class: 'suggestion-group', text: row.text });
+    if (row.kind === 'more') {
+      var more = el('button', { type: 'button', class: 'suggestion-more', text: row.count + ' more problems' });
+      more.addEventListener('click', function (event) {
+        event.preventDefault();
+        event.stopPropagation();
+        if (window.SummitRanges) SummitRanges.setProblemsOpen(true);
+        renderMapSuggestions();
+      });
+      return el('li', null, more);
+    }
+    var hit = row.hit;
+    var index = mapHits.length;
+    mapHits.push(hit);
+    var detail = '';
+    if (hit.type === 'problem') detail = [hit.grade, hit.areaName].filter(Boolean).join(' · ');
+    else if (hit.type === 'route') detail = [hit.grade, hit.subrange || hit.peakName].filter(Boolean).join(' · ');
+    else if (hit.type === 'peak') detail = [hit.elevation ? hit.elevation + ' m' : '', hit.subrange || 'Alps'].filter(Boolean).join(' · ');
+    else detail = hit.areaName || '';
     return el('li', null, el('button', {
       type: 'button',
       role: 'option',
@@ -5771,6 +5838,13 @@ function openMapHit(hit) {
     if (layer === 'climbing') SummitLayers.setClimbKind('bouldering');
     syncActivityPills();
     SummitLayers.flyTo(hit.objective ? null : hit);
+  }
+  if ((hit.type === 'peak' || hit.type === 'route') && !hit.objective && window.SummitRanges) {
+    var ranged = SummitRanges.materialize(hit);
+    if (ranged && ranged.name) {
+      showPeakDetail(ranged);
+      return;
+    }
   }
   if (hit.objective) {
     chooseMapSuggestion(hit.objective.id);
