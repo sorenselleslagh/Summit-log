@@ -168,6 +168,8 @@
     if (!searchDocs) {
       ensureSearch(function () {
         if (typeof root.renderMapSuggestions === 'function') root.renderMapSuggestions();
+        if (typeof root.renderSuggestions === 'function') root.renderSuggestions();
+        if (typeof root.renderClimbSuggestions === 'function') root.renderClimbSuggestions();
       });
       ensureDisplay(null);
       return [];
@@ -266,6 +268,119 @@
     return rows;
   }
 
+  function readySearch() { return !!searchDocs; }
+
+  function mark(text, query) {
+    var source = String(text || '');
+    var q = fold(query);
+    if (!q || !source) return [{ text: source, match: false }];
+    var folded = '';
+    var map = [];
+    var i;
+    for (i = 0; i < source.length; i++) {
+      var piece = fold(source.charAt(i));
+      var n;
+      for (n = 0; n < piece.length; n++) {
+        folded += piece.charAt(n);
+        map.push(i);
+      }
+    }
+    var at = folded.indexOf(q);
+    if (at < 0) return [{ text: source, match: false }];
+    var start = map[at];
+    var end = map[at + q.length - 1] + 1;
+    var parts = [];
+    if (start > 0) parts.push({ text: source.slice(0, start), match: false });
+    parts.push({ text: source.slice(start, end), match: true });
+    if (end < source.length) parts.push({ text: source.slice(end), match: false });
+    return parts;
+  }
+
+  function byRank(a, b) {
+    if ((b.score || 0) !== (a.score || 0)) return (b.score || 0) - (a.score || 0);
+    var elev = (b.elevation || 0) - (a.elevation || 0);
+    if (elev) return elev;
+    return String(a.name).localeCompare(String(b.name));
+  }
+
+  function nest(hits) {
+    var peaks = [];
+    var routes = [];
+    var areas = [];
+    var treks = [];
+    var seenPeak = {};
+    (hits || []).forEach(function (hit) {
+      if (!hit) return;
+      if (hit.type === 'peak') {
+        if (hit.id && seenPeak[hit.id]) return;
+        if (hit.id) seenPeak[hit.id] = hit;
+        peaks.push(hit);
+      } else if (hit.type === 'route') routes.push(hit);
+      else if (hit.type === 'area') areas.push(hit);
+      else if (hit.type === 'trek') treks.push(hit);
+    });
+    var named = {};
+    var uniquePeaks = [];
+    peaks.forEach(function (peak) {
+      var key = fold(peak.name);
+      var previous = named[key];
+      if (!previous) {
+        named[key] = peak;
+        uniquePeaks.push(peak);
+        return;
+      }
+      var keep = previous;
+      if ((peak.subrange && !previous.subrange) || ((peak.score || 0) > (previous.score || 0) && !!peak.subrange === !!previous.subrange)) keep = peak;
+      named[key] = keep;
+      uniquePeaks[uniquePeaks.indexOf(previous)] = keep;
+    });
+    peaks = uniquePeaks;
+    peaks.sort(byRank);
+    routes.sort(byRank);
+    areas.sort(byRank);
+    treks.sort(byRank);
+    var rows = [];
+    var used = {};
+    function pushPeak(peak) {
+      rows.push({ kind: 'hit', hit: peak });
+      var added = 0;
+      routes.forEach(function (route) {
+        if (added >= 4) return;
+        if (!peak.id || route.peakId !== peak.id || used[route.peakId + ':' + route.name]) return;
+        used[route.peakId + ':' + route.name] = true;
+        added += 1;
+        rows.push({ kind: 'hit', hit: route, nested: true });
+      });
+    }
+    if (peaks.length || routes.length) rows.push({ kind: 'label', text: 'Peaks' });
+    peaks.slice(0, 6).forEach(pushPeak);
+    routes.forEach(function (route) {
+      if (used[route.peakId + ':' + route.name]) return;
+      if (route.peakId && !seenPeak[route.peakId]) {
+        var parent = {
+          type: 'peak', id: route.peakId, name: route.peakName || 'Peak',
+          elevation: route.elevation, subrange: route.subrange, score: route.score, context: true
+        };
+        seenPeak[route.peakId] = parent;
+        if (peaks.length >= 6) rows.push({ kind: 'hit', hit: parent });
+        else pushPeak(parent);
+      }
+      if (!used[route.peakId + ':' + route.name]) {
+        used[route.peakId + ':' + route.name] = true;
+        rows.push({ kind: 'hit', hit: route, nested: true });
+      }
+    });
+    if (areas.length) {
+      rows.push({ kind: 'label', text: 'Areas' });
+      areas.slice(0, 4).forEach(function (area) { rows.push({ kind: 'hit', hit: area }); });
+    }
+    if (treks.length) {
+      rows.push({ kind: 'label', text: 'Treks' });
+      treks.slice(0, 4).forEach(function (trek) { rows.push({ kind: 'hit', hit: trek }); });
+    }
+    return rows;
+  }
+
   function materialize(hit) {
     if (!hit) return null;
     var id = hit.type === 'route' ? hit.peakId : hit.id;
@@ -290,6 +405,9 @@
     ready: function () { return !!displayPeaks; },
     peaks: function () { return displayPeaks ? displayPeaks.slice() : []; },
     search: search,
+    readySearch: readySearch,
+    mark: mark,
+    nest: nest,
     group: group,
     setProblemsOpen: function (open) { problemsOpen = !!open; },
     materialize: materialize,

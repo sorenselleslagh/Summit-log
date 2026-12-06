@@ -402,10 +402,26 @@
       stage: person.stage || '',
       note: ''
     };
-    return db().from('partner_requests').insert(row).select('id, status, to_user, objective_name').then(function (result) {
-      if (result.error) return { ok: false };
-      requestCache.outgoing.push(result.data[0]);
-      return { ok: true };
+    var objectiveId = person.objectiveId || '';
+    var peakId = person.peakId || '';
+    function insert(withIds) {
+      var payload = Object.assign({}, row);
+      if (withIds && objectiveId) payload.objective_id = objectiveId;
+      if (withIds && peakId) payload.peak_id = peakId;
+      return db().from('partner_requests').insert(payload).select('id, status, to_user, objective_name');
+    }
+    return insert(true).then(function (result) {
+      var missing = result.error && /objective_id|peak_id|schema cache|column/i.test(result.error.message || '');
+      if (!missing) {
+        if (result.error) return { ok: false };
+        requestCache.outgoing.push(result.data[0]);
+        return { ok: true };
+      }
+      return insert(false).then(function (again) {
+        if (again.error) return { ok: false };
+        requestCache.outgoing.push(again.data[0]);
+        return { ok: true };
+      }, function () { return { ok: false }; });
     }, function () { return { ok: false }; });
   }
 
@@ -1508,6 +1524,8 @@
       name: fields.name,
       kind: fields.kind || 'peak',
       route: fields.route || '',
+      objectiveId: fields.objectiveId || '',
+      peakId: fields.peakId || '',
       elevation: fields.elevation == null ? null : fields.elevation,
       photo: fields.photo || '',
       dates: fields.dates || '',

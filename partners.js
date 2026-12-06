@@ -333,7 +333,9 @@
 
   function detailLine(objective) {
     if (!objective) return '';
-    if (objective.kind === 'route') return objective.grade || objective.activity || 'Route';
+    if (objective.kind === 'route') {
+      return [objective.grade, objective.peakName, objective.subrange || objective.range].filter(Boolean).join(' · ') || 'Route';
+    }
     if (objective.kind === 'hike') {
       if (typeof objective.distance === 'number') return objective.distance + ' km';
       if (typeof objective.elevation === 'number') return objective.elevation + ' m gain';
@@ -341,6 +343,7 @@
     }
     var parts = [];
     if (typeof objective.elevation === 'number') parts.push(objective.elevation + ' m');
+    if (objective.subrange || objective.range) parts.push(objective.subrange || objective.range);
     if (objective.grade) parts.push(objective.grade);
     return parts.join(' · ') || 'Peak';
   }
@@ -348,6 +351,7 @@
   function kindLabel(kind) {
     if (kind === 'route') return 'Route';
     if (kind === 'hike') return 'Hike';
+    if (kind === 'area') return 'Area';
     return 'Peak';
   }
 
@@ -363,7 +367,7 @@
 
   function validObjectiveId(value) {
     return typeof value === 'string' &&
-      /^(collection:[a-z0-9-]{1,48}|famous:[a-z0-9-]{1,80}|local:[0-9a-f-]{36})$/.test(value);
+      /^(collection:[a-z0-9-]{1,48}|famous:[a-z0-9-]{1,80}|local:[0-9a-f-]{36}|range:osm-[0-9]{1,20}|route:[0-9]{1,12}|area:[0-9]{1,8})$/.test(value);
   }
 
   function attachedIds(value) {
@@ -391,6 +395,7 @@
     return {
       id: id,
       objectiveId: validObjectiveId(raw.objectiveId) ? raw.objectiveId : '',
+      peakId: validObjectiveId(raw.peakId) ? raw.peakId : '',
       objectiveName: name,
       dates: clean(raw.dates, 120),
       note: clean(raw.note != null ? raw.note : raw.looking, 400),
@@ -403,6 +408,20 @@
   function sameObjective(a, b) {
     if (a.objectiveId && b.objectiveId && a.objectiveId === b.objectiveId) return true;
     return fold(a.objectiveName) === fold(b.objectiveName);
+  }
+
+  function matchesObjective(item, objective) {
+    if (!item || !objective) return false;
+    var target = {
+      objectiveId: objective.id || objective.objectiveId || '',
+      objectiveName: objective.name || objective.objectiveName || ''
+    };
+    if (sameObjective(item, target)) return true;
+    var peakId = objective.peakId || target.objectiveId || '';
+    if (item.peakId && peakId && item.peakId === peakId) return true;
+    if (item.objectiveId && peakId && item.objectiveId === peakId && peakId !== target.objectiveId) return true;
+    if (objective.peakName && fold(item.objectiveName) === fold(objective.peakName)) return true;
+    return false;
   }
 
   function migrateMemberships(items, context) {
@@ -439,6 +458,7 @@
     var list = migrateMemberships(items, context).slice();
     var draft = {
       objectiveId: fields.objectiveId || '',
+      peakId: fields.peakId || '',
       objectiveName: fields.objectiveName || '',
       dates: fields.dates || '',
       note: fields.note || '',
@@ -515,6 +535,7 @@
     detailLine: detailLine,
     kindLabel: kindLabel,
     normalizeMembership: normalizeMembership,
+    matchesObjective: matchesObjective,
     migrateMemberships: migrateMemberships,
     membershipsFromPosts: membershipsFromPosts,
     upsertMembership: upsertMembership,

@@ -121,6 +121,17 @@ var dirty = partners.normalizeMembership({
   attachedIds: []
 }, ctx, 'create');
 assert.strictEqual(dirty.objectiveId, '');
+var ranged = partners.normalizeMembership({
+  objectiveName: 'Aiguilles Marbrées Nord',
+  objectiveId: 'range:osm-503688821',
+  peakId: 'route:not-a-peak'
+}, ctx, 'create');
+assert.strictEqual(ranged.objectiveId, 'range:osm-503688821');
+assert.strictEqual(ranged.peakId, '');
+assert.strictEqual(partners.matchesObjective(
+  { objectiveId: 'route:55449', peakId: 'range:osm-503688821', objectiveName: 'Traverse' },
+  { id: 'range:osm-503688821', name: 'Aiguilles Marbrées Nord' }
+), true);
 assert.strictEqual(dirty.objectiveName, 'Dom');
 
 var store = memoryStorage({
@@ -159,7 +170,7 @@ assert.ok(app.includes("text: person.demo ? 'Demo'"));
 assert.ok(!app.includes('innerHTML'));
 assert.ok(!app.includes('localStorage'));
 assert.ok(sw.includes('./partners.js'));
-assert.ok(sw.includes("VERSION = 'v55'"));
+assert.ok(sw.includes("VERSION = 'v56'"));
 var discover = fs.readFileSync(path.join(root, 'discover.js'), 'utf8');
 assert.ok(discover.includes('close: closePanel'));
 assert.ok(discover.includes('transformOrigin'));
