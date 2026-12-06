@@ -458,12 +458,14 @@ def write_outputs(range_id, range_name, peaks, matched, route_count):
     search_routes = []
     display = []
     for peak in peaks:
+        alias_text = '|'.join(peak['aliases'])
         search_peaks.append([
             peak['id'], peak['name'], peak['elevation'], peak['lat'], peak['lng'],
-            '|'.join(peak['aliases']), peak['subrange'], ' / '.join(peak['countries']),
+            alias_text, peak['subrange'], ' / '.join(peak['countries']),
+            fold(peak['name']), '|'.join(fold(alias) for alias in peak['aliases'] if alias),
         ])
         for route in peak['routes']:
-            search_routes.append([peak['id'], route['name'], route.get('grade') or '', route['url']])
+            search_routes.append([peak['id'], route['name'], route.get('grade') or '', route['url'], fold(route['name'])])
         if isinstance(peak.get('elevation'), (int, float)) and peak['elevation'] >= 3000:
             display.append({
                 'id': peak['id'],

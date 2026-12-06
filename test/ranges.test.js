@@ -70,7 +70,7 @@ assert.strictEqual(fourche.length, 1);
 });
 
 var sw = fs.readFileSync(path.join(__dirname, '../sw.js'), 'utf8');
-assert.ok(sw.includes("VERSION = 'v56'"));
+assert.ok(sw.includes("VERSION = 'v57'"));
 var marked = ranges.mark('Aiguilles Marbrées Nord', 'marbr');
 assert.strictEqual(marked[0].text, 'Aiguilles ');
 assert.strictEqual(marked[1].match, true);
@@ -85,5 +85,6 @@ assert.strictEqual(nested[1].hit.name, 'Aiguilles Marbrées Nord');
 assert.strictEqual(nested[2].nested, true);
 assert.strictEqual(nested[2].hit.name, 'Traverse');
 assert.strictEqual(nested[3].text, 'Areas');
-assert.ok(sw.includes('./ranges.js'));
+assert.ok(sw.includes('./dist/summitlog.js'));
+assert.ok(sw.includes('./search-worker.js'));
 console.log('ranges tests ok', index.peaks.length, 'indexed', display.peaks.length, 'shown', index.routes.length, 'routes');

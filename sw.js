@@ -1,6 +1,6 @@
 // App-shell cache plus on-demand map tiles. Paths are relative to this file
 // so the same worker works at / and under /Summit-log/ on GitHub Pages.
-var VERSION = 'v56';
+var VERSION = 'v57';
 var SHELL_CACHE = 'summitlog-shell-' + VERSION;
 var CDN_CACHE = 'summitlog-cdn-' + VERSION;
 var TILE_CACHE = 'summitlog-tiles-' + VERSION;
@@ -11,24 +11,23 @@ var SHELL = [
   './index.html',
   './favicon.ico',
   './style.css',
-  './app.js',
-  './logic.js',
-  './partners.js',
-  './storage.js',
-  './overpass.js',
-  './collections.js',
-  './photos.js',
-  './config.js',
-  './account.js',
-  './chat.js',
-  './profile.js',
-  './connections.js',
-  './map-layers.js',
-  './ranges.js',
-  './discover.js',
+  './dist/summitlog.js',
+  './search-worker.js',
+  './vendor/supabase.js',
+  './vendor/leaflet/leaflet.js',
+  './vendor/leaflet/leaflet.css',
+  './vendor/leaflet/images/marker-icon.png',
+  './vendor/leaflet/images/marker-icon-2x.png',
+  './vendor/leaflet/images/marker-shadow.png',
+  './vendor/leaflet/images/layers.png',
+  './vendor/leaflet/images/layers-2x.png',
+  './vendor/fonts.css',
+  './vendor/fonts/fraunces-latin-0c2Wa0KxC9TeP2Xz5c.woff2',
+  './vendor/fonts/fraunces-latin-ext-Wa0KxCFTeP2Xz5fU8w.woff2',
+  './vendor/fonts/inter-latin-Cp50SjIa1ZL7W0Q5nw.woff2',
+  './vendor/fonts/inter-latin-ext-50SjIa25L7W0Q5n-wU.woff2',
   './data/ranges/index.json',
   './data/climbing/index.json',
-  './data/map-search.json',
   './data/hikes/treks.json',
   './data/camptocamp/routes.json',
   './data/peak-photos.json',
@@ -42,15 +41,6 @@ var SHELL = [
   './icons/apple-touch-icon.png',
   './icons/tile-offline.svg',
   './illustrations/mountain.svg'
-];
-
-var CDN = [
-  'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css',
-  'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js',
-  'https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon.png',
-  'https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon-2x.png',
-  'https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png',
-  'https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,560;9..144,650&family=Inter:wght@430;500;600;700&display=swap'
 ];
 
 var OFFLINE_TILE_SVG = [
@@ -108,15 +98,7 @@ async function precacheShell() {
 }
 
 async function precacheCdn() {
-  var cache = await caches.open(CDN_CACHE);
-  await Promise.all(CDN.map(async function (url) {
-    try {
-      var response = await fetch(url, { mode: 'cors', cache: 'reload' });
-      if (response.ok) await cache.put(url, response);
-    } catch (err) {
-      // The page can fill this cache the next time it is online.
-    }
-  }));
+  return Promise.resolve();
 }
 
 self.addEventListener('install', function (event) {
@@ -144,21 +126,23 @@ self.addEventListener('activate', function (event) {
 
 async function shellResponse(request) {
   var cache = await caches.open(SHELL_CACHE);
-  try {
-    var response = await fetch(request);
-    await putIfCacheable(cache, request, response);
-    return response;
-  } catch (err) {
-    var cached = await cache.match(request);
-    if (cached) return cached;
-    if (request.mode === 'navigate') {
-      var index = await cache.match(scopeUrl('./index.html'));
-      if (index) return index;
-      var root = await cache.match(scopeUrl('./'));
-      if (root) return root;
-    }
-    return new Response('Offline', { status: 503, headers: { 'Content-Type': 'text/plain' } });
+  var cached = await cache.match(request);
+  var refresh = fetch(request).then(function (response) {
+    return putIfCacheable(cache, request, response).then(function () { return response; });
+  }).catch(function () { return null; });
+  if (cached) {
+    refresh.catch(function () {});
+    return cached;
   }
+  var response = await refresh;
+  if (response) return response;
+  if (request.mode === 'navigate') {
+    var index = await cache.match(scopeUrl('./index.html'));
+    if (index) return index;
+    var root = await cache.match(scopeUrl('./'));
+    if (root) return root;
+  }
+  return new Response('Offline', { status: 503, headers: { 'Content-Type': 'text/plain' } });
 }
 
 async function cdnResponse(request) {
