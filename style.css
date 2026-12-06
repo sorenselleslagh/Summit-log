@@ -774,13 +774,34 @@ html.map-settled .map-chrome {
   line-height: 1;
 }
 
+.suggestion-group {
+  padding: 0.45rem 0.7rem 0.1rem;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: #6b645c;
+}
+.suggestion-more {
+  width: 100%;
+  text-align: left;
+  background: transparent;
+  color: #1f6b45;
+  border: none;
+  border-radius: 12px;
+  min-height: 40px;
+  font: inherit;
+  font-weight: 650;
+}
+.route-list a, .peak-tip { color: #1f6b45; }
+.peak-tip { font-weight: 650; }
+
 .map-suggestions {
   position: absolute;
   top: calc(100% + 0.4rem);
   left: 0;
   right: 0;
   z-index: 2;
-  max-height: 240px;
+  max-height: 320px;
   overflow: auto;
   margin: 0;
   padding: 0.25rem;

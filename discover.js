@@ -117,7 +117,7 @@
   function reset() {
     focusStep = '';
     path = ['intent'];
-    choice = { intent: '', region: '', style: '', areaId: 0, trekId: 0 };
+    choice = { intent: '', region: '', style: '', areaId: 0, trekId: 0, day: '', experience: '', when: 0, near: false, nearNote: '', here: null };
     if (root.SummitLayers) {
       SummitLayers.setActivity('mountaineering');
       SummitLayers.setClimbKind('all');
@@ -127,7 +127,18 @@
     var max = byId('grade-max');
     if (min) min.value = '';
     if (max) max.value = '';
+    var chip = byId('search-chip');
+    var chipLabel = byId('search-chip-open');
+    if (chip) chip.hidden = false;
+    if (chipLabel) chipLabel.textContent = 'Mountaineering';
     if (typeof root.syncActivityPills === 'function') root.syncActivityPills();
+    if (typeof root.setMapSearch === 'function') root.setMapSearch('', false);
+    else {
+      var query = byId('map-query');
+      if (query) query.value = '';
+      var list = byId('map-suggestions');
+      if (list) list.replaceChildren();
+    }
     root.discoverPeakIds = null;
     if (typeof root.updateMapMarkers === 'function') root.updateMapMarkers();
     render();
@@ -213,6 +224,10 @@
         finish();
       }).catch(finish);
     }
+    if (root.SummitRanges && !SummitRanges.ready()) {
+      pending += 1;
+      SummitRanges.ensureDisplay(function () { finish(); });
+    }
     if (!pending) done();
   }
 
@@ -266,7 +281,16 @@
   }
 
   function peaksIn(region) {
-    var peaks = root.collectionData && collectionData.peaks ? collectionData.peaks : [];
+    var peaks = root.collectionData && collectionData.peaks ? collectionData.peaks.slice() : [];
+    var seen = {};
+    peaks.forEach(function (peak) { seen[peak.id] = true; if (peak.wikidata) seen[peak.wikidata] = true; });
+    var extra = root.SummitRanges && SummitRanges.peaks ? SummitRanges.peaks() : [];
+    extra.forEach(function (peak) {
+      if ((peak.subrange || '') !== region) return;
+      if (seen[peak.id] || (peak.wikidata && seen[peak.wikidata])) return;
+      seen[peak.id] = true;
+      peaks.push(peak);
+    });
     return peaks.filter(function (peak) { return (peak.subrange || 'Alps') === region; });
   }
 
@@ -470,11 +494,19 @@
 
   function matchingPeaks() {
     var pool = choice.region ? peaksIn(choice.region) : (root.collectionData && collectionData.peaks ? collectionData.peaks.slice() : []);
+    if (!choice.region && root.SummitRanges && SummitRanges.peaks) {
+      var seen = {};
+      pool.forEach(function (peak) { seen[peak.id] = true; });
+      SummitRanges.peaks().forEach(function (peak) {
+        if (!seen[peak.id]) pool.push(peak);
+      });
+    }
     return pool.filter(function (peak) {
       if (!nearEnough(peak)) return false;
       if (!choice.day) return true;
-      return matchesDay(c2c(peak.id));
-    });
+      if (matchesDay(c2c(peak.id))) return true;
+      return (peak.routes || []).some(function (route) { return matchesDay(route); });
+    }).sort(function (a, b) { return (b.elevation || 0) - (a.elevation || 0); });
   }
 
   function applyMountain() {
@@ -516,7 +548,7 @@
 
   function resultCards(matches) {
     return root.el('div', { class: 'discover-results' }, matches.slice(0, 12).map(function (peak) {
-      var info = c2c(peak.id) || {};
+      var info = c2c(peak.id) || ((peak.routes || [])[0]) || {};
       var photo = typeof root.photoRecord === 'function' ? root.photoRecord(peak) : null;
       var src = photo && typeof root.safePhotoUrl === 'function' ? root.safePhotoUrl(photo.thumb) : '';
       var add = root.el('button', { class: 'primary', type: 'button', text: 'Add to plan' });
@@ -529,7 +561,7 @@
         root.el('div', {},
           root.el('strong', { text: peak.name }),
           root.el('span', { text: peak.elevation ? peak.elevation + ' m' : '' }),
-          root.el('span', { text: (info.name || 'Normal route') + ' · ' + (info.grade || 'Grade unknown') }),
+          root.el('span', { text: info.name ? (info.name + ' · ' + (info.grade || 'Grade unknown')) : 'No sourced route' }),
           root.el('span', { text: fitNote(info) }),
           add
         )
