@@ -70,6 +70,6 @@ assert.strictEqual(fourche.length, 1);
 });
 
 var sw = fs.readFileSync(path.join(__dirname, '../sw.js'), 'utf8');
-assert.ok(sw.includes("VERSION = 'v54'"));
+assert.ok(sw.includes("VERSION = 'v55'"));
 assert.ok(sw.includes('./ranges.js'));
 console.log('ranges tests ok', index.peaks.length, 'indexed', display.peaks.length, 'shown', index.routes.length, 'routes');
