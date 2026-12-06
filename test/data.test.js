@@ -416,7 +416,8 @@ Object.keys(photos).forEach(function (key) {
 var app = read('app.js');
 assert.ok(html.includes('href="favicon.ico"'));
 assert.ok(html.includes('href="manifest.webmanifest"'));
-assert.ok(html.includes('defer src="dist/summitlog.js"'));
+assert.ok(html.includes('src="dist/summitlog.js"'));
+assert.ok(!html.includes('defer src="dist/summitlog.js"'));
 assert.ok(html.includes('Your climbs, your log, your partners'));
 assert.ok(html.includes('Start planning'));
 assert.ok(html.includes('illustrations/mountain.svg'));

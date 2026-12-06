@@ -234,7 +234,11 @@
     }
     if (userId && avatarCache[userId] == null) {
       letters();
-      rememberProfiles([userId]).then(function () { paintAvatar(node, userId, name); });
+      rememberProfiles([userId]).then(function () {
+        // Not ready yet resolves without a cache entry. Painting again would loop.
+        if (avatarCache[userId] == null) return;
+        paintAvatar(node, userId, name);
+      });
       return;
     }
     var url = userId ? avatarCache[userId] : '';
