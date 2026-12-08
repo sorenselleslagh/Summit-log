@@ -387,21 +387,22 @@
           <div class="map-chrome" id="map-chrome">
             <div class="map-top">
               <form class="map-search" id="map-search-form" role="search">
+                <svg class="map-search-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M16 16l4 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
                 <input type="search" id="map-query" placeholder="Search peaks, areas, treks" maxlength="80" autocomplete="off" enterkeyhint="search" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="map-suggestions" aria-label="Search peaks, areas, treks">
                 <span class="search-chip" id="search-chip">
                   <button type="button" id="search-chip-open" class="search-chip-open">Mountaineering</button>
                   <button type="button" id="search-chip-clear" class="search-chip-clear" aria-label="Show every activity">✕</button>
                 </span>
                 <button class="map-query-clear hidden" id="map-query-clear" type="button" aria-label="Clear search">×</button>
+                <div class="map-tools">
+                  <button type="button" id="map-chat" class="chat-launch map-chat" aria-label="Messages">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6.5h14a1.5 1.5 0 0 1 1.5 1.5v7.5A1.5 1.5 0 0 1 19 17H9l-4 3v-3H5a1.5 1.5 0 0 1-1.5-1.5V8A1.5 1.5 0 0 1 5 6.5z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
+                    <span id="map-chat-unread" class="nav-badge hidden"></span>
+                  </button>
+                  <button type="button" id="map-profile" class="avatar-btn map-avatar" aria-label="Profile">You</button>
+                </div>
                 <ul id="map-suggestions" class="objective-suggestions map-suggestions" role="listbox"></ul>
               </form>
-              <div class="map-tools">
-                <button type="button" id="map-chat" class="chat-launch map-chat" aria-label="Messages">
-                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6.5h14a1.5 1.5 0 0 1 1.5 1.5v7.5A1.5 1.5 0 0 1 19 17H9l-4 3v-3H5a1.5 1.5 0 0 1-1.5-1.5V8A1.5 1.5 0 0 1 5 6.5z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
-                  <span id="map-chat-unread" class="nav-badge hidden"></span>
-                </button>
-                <button type="button" id="map-profile" class="avatar-btn map-avatar" aria-label="Profile">You</button>
-              </div>
             </div>
             <div class="map-pills">
               <button type="button" class="map-chip map-focus-chip hidden" id="map-focus-chip">Focus: <span id="map-focus-name"></span> <span aria-hidden="true">✕</span></button>
@@ -599,9 +600,6 @@
           <span id="dock-greet-text" class="dock-greet-text">Sign in</span>
         </button>
         <div class="dock-actions">
-          <button type="button" id="dock-search" class="dock-pill dock-search" aria-label="Search">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M16 16l4 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
-          </button>
           <button type="button" id="dock-menu" class="dock-pill dock-menu" aria-expanded="false" aria-controls="dock-sheet" aria-label="Menu">
             <span>Menu</span>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -616,7 +614,6 @@
           <button type="button" class="dock-row active" data-tab="plan" aria-current="page"><span>Plan</span></button>
           <button type="button" class="dock-row" data-tab="logbook"><span>Logbook</span></button>
           <button type="button" class="dock-row" data-tab="partners"><span>Partners</span><span id="nav-unread" class="dock-dot hidden" aria-hidden="true"></span></button>
-          <button type="button" class="dock-row" data-tab="profile"><span>Profile</span></button>
         </div>
       </div>
     </nav>

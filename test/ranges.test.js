@@ -70,7 +70,7 @@ assert.strictEqual(fourche.length, 1);
 });
 
 var sw = fs.readFileSync(path.join(__dirname, '../sw.js'), 'utf8');
-assert.ok(sw.includes("VERSION = 'v64'"));
+assert.ok(sw.includes("VERSION = 'v65'"));
 var marked = ranges.mark('Aiguilles Marbrées Nord', 'marbr');
 assert.strictEqual(marked[0].text, 'Aiguilles ');
 assert.strictEqual(marked[1].match, true);
