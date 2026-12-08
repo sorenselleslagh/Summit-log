@@ -286,6 +286,12 @@
         badge.classList.remove('hidden');
       }
     });
+    ['nav-unread', 'dock-badge'].forEach(function (id) {
+      var dot = byId(id);
+      if (!dot) return;
+      dot.textContent = '';
+      dot.classList.toggle('hidden', !count);
+    });
     try { hooks.onUnread(count); } catch (err) { /* badge is enough */ }
   }
 
