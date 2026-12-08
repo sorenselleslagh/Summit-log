@@ -647,6 +647,64 @@
     });
   }
 
+  // Stable 0..1 stream from an entry id. The collage must not reshuffle on redraw.
+  function collageUnit(id) {
+    var h = 2166136261;
+    var text = String(id || 'entry');
+    var i;
+    for (i = 0; i < text.length; i++) {
+      h ^= text.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return function unit() {
+      h = (Math.imul(h, 1664525) + 1013904223) >>> 0;
+      return h / 4294967296;
+    };
+  }
+
+  // Portrait cards in a loose pile. Newest entry is first and paints above the rest.
+  function collageLayout(entries, width) {
+    var list = Array.isArray(entries) ? entries : [];
+    var view = Math.max(280, Number(width) || 360);
+    var pad = 8;
+    var y = 14;
+    var cards = [];
+    list.forEach(function (item, index) {
+      if (!item) return;
+      var unit = collageUnit(item.id != null ? item.id : 'entry-' + index);
+      var w = Math.round(view * (0.46 + unit() * 0.14));
+      var h = Math.round(w * (1.18 + unit() * 0.32));
+      var rot = Math.round((unit() * 16 - 8) * 10) / 10;
+      var rad = Math.abs(rot) * Math.PI / 180;
+      var extent = Math.abs(w * Math.cos(rad)) + Math.abs(h * Math.sin(rad));
+      var room = Math.max(0, view - extent - pad * 2);
+      var left = pad + (extent - w) / 2 + unit() * room;
+      cards.push({
+        id: item.id,
+        x: Math.round(left * 10) / 10,
+        y: y,
+        w: w,
+        h: h,
+        rot: rot,
+        caption: unit() > 0.4,
+        angle: Math.round(118 + unit() * 50),
+        z: list.length - index
+      });
+      y += Math.max(72, Math.round(h * 0.42));
+    });
+    var bottom = 0;
+    cards.forEach(function (card) {
+      var rad = Math.abs(card.rot) * Math.PI / 180;
+      var tail = card.y + card.h + Math.abs(card.w * Math.sin(rad)) * 0.5;
+      if (tail > bottom) bottom = tail;
+    });
+    return {
+      width: view,
+      height: list.length ? Math.ceil(bottom + 16) : 0,
+      cards: cards
+    };
+  }
+
   function markDone(items, id, fields, context) {
     var ctx = identityContext(context);
     var list = (items || []).slice();
@@ -797,6 +855,7 @@
     migrateItems: migrateItems,
     plannedOrder: plannedOrder,
     doneOrder: doneOrder,
+    collageLayout: collageLayout,
     markDone: markDone,
     reorderPlanned: reorderPlanned,
     uniqueIds: uniqueIds,
