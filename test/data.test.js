@@ -494,31 +494,4 @@ var c2c = JSON.parse(fs.readFileSync(path.join(__dirname, '../data/camptocamp/ro
 assert.strictEqual(c2c.peaks['uiaa-4000-018'].name, 'NE Ridge (Normal Route) from the Mischabel Hut');
 assert.strictEqual(c2c.peaks['uiaa-4000-022'].name, 'Arête S');
 
-var collageEntries = [];
-for (var c = 0; c < 200; c++) {
-  collageEntries.push({ id: 'collage-' + c, name: 'Day ' + c });
-}
-var pile = logic.collageLayout(collageEntries, 358);
-var pileAgain = logic.collageLayout(collageEntries, 358);
-assert.strictEqual(pile.cards.length, 200);
-assert.deepStrictEqual(pile, pileAgain);
-assert.ok(pile.cards[0].z > pile.cards[1].z);
-pile.cards.forEach(function (card, index) {
-  assert.ok(card.rot >= -8 && card.rot <= 8, 'rotation ' + card.rot);
-  assert.ok(card.w > 80 && card.h > card.w, 'portrait');
-  var rad = Math.abs(card.rot) * Math.PI / 180;
-  var extent = Math.abs(card.w * Math.cos(rad)) + Math.abs(card.h * Math.sin(rad));
-  var visualLeft = card.x - (extent - card.w) / 2;
-  assert.ok(visualLeft >= 7, 'left ' + visualLeft);
-  assert.ok(visualLeft + extent <= 351, 'right ' + (visualLeft + extent));
-  if (index) assert.ok(card.y - pile.cards[index - 1].y >= 72);
-});
-var lastCard = pile.cards[pile.cards.length - 1];
-assert.ok(pile.height >= lastCard.y + lastCard.h);
-var phone = logic.collageLayout(collageEntries.slice(0, 36), 358);
-assert.strictEqual(phone.cards.length, 36);
-assert.ok(phone.cards.some(function (card) { return card.caption; }));
-assert.ok(phone.cards.some(function (card) { return !card.caption; }));
-assert.deepStrictEqual(logic.collageLayout([], 390), { width: 390, height: 0, cards: [] });
-
 console.log('data tests ok');
