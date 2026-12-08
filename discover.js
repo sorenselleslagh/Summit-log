@@ -342,6 +342,7 @@
     choice.region = name;
     choice.near = false;
     var pts = peaksIn(name).map(function (peak) { return [peak.lat, peak.lng]; });
+    if (typeof root.setMapFocus === 'function') root.setMapFocus({ name: regionLabel(name), points: pts });
     fly(pts, 9);
     applyMountain();
     push('day');
@@ -503,7 +504,12 @@
       if (!choice.day) return true;
       if (matchesDay(c2c(peak.id))) return true;
       return (peak.routes || []).some(function (route) { return matchesDay(route); });
-    }).sort(function (a, b) { return (b.elevation || 0) - (a.elevation || 0); });
+    }).sort(function (a, b) {
+      var ai = root.focusContains && root.focusContains(a.lat, a.lng) ? 1 : 0;
+      var bi = root.focusContains && root.focusContains(b.lat, b.lng) ? 1 : 0;
+      if (ai !== bi) return bi - ai;
+      return (b.elevation || 0) - (a.elevation || 0);
+    });
   }
 
   function applyMountain() {
