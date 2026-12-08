@@ -931,11 +931,11 @@ html.map-cover .map-fabs button {
 .pin-face {
   position: relative;
   display: block;
-  width: 44px;
-  height: 44px;
+  width: 28px;
+  height: 28px;
   border-radius: 999px;
   background: #e7e1d8 url("illustrations/peak-card.svg") center/cover no-repeat;
-  box-shadow: 0 0 0 3px #fff, 0 8px 18px rgba(28, 25, 21, 0.28);
+  box-shadow: 0 0 0 2px #fff, 0 4px 10px rgba(28, 25, 21, 0.22);
 }
 
 .photo-pin.is-done .pin-face { box-shadow: 0 0 0 3px #1f6b45, 0 8px 18px rgba(28, 25, 21, 0.28); }
@@ -965,41 +965,19 @@ html.map-cover .map-fabs button {
 
 .marker-major, .marker-ridge, .marker-sec { background: transparent; border: none; }
 
-.pin-major {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 22px;
-  height: 22px;
-  border-radius: 999px;
-  background: #243028;
-  box-shadow: 0 0 0 2px #fff, 0 6px 14px rgba(28, 25, 21, 0.22);
-}
-.pin-major i {
-  width: 0;
-  height: 0;
-  border-left: 4px solid transparent;
-  border-right: 4px solid transparent;
-  border-bottom: 7px solid #f4efe6;
-}
+.pin-tri { display: block; overflow: visible; }
+.pin-tri-major { width: 13px; height: 11px; }
+.pin-tri-major polygon { fill: #3e4854; stroke: #fff; stroke-width: 1.15; stroke-linejoin: round; }
+.pin-tri-sec { width: 9px; height: 8px; }
+.pin-tri-sec polygon { fill: none; stroke: #8b95a1; stroke-width: 1.2; stroke-linejoin: round; }
 .pin-ridge {
   display: block;
-  width: 8px;
-  height: 8px;
-  margin: 3px;
-  border: 1.5px solid #243028;
-  background: rgba(255, 252, 248, 0.95);
-  transform: rotate(45deg);
-  box-shadow: 0 0 0 1px #fff;
-}
-.pin-sec {
-  display: block;
-  width: 7px;
-  height: 7px;
+  width: 6px;
+  height: 6px;
   margin: 2px;
-  border-radius: 999px;
-  background: #8a8175;
-  box-shadow: 0 0 0 1.5px #fff;
+  border: 1.25px solid #6d7784;
+  background: rgba(255, 252, 248, 0.2);
+  transform: rotate(45deg);
 }
 .pin-label {
   position: absolute;
@@ -1008,19 +986,32 @@ html.map-cover .map-fabs button {
   transform: translateX(-50%);
   margin-top: 1px;
   font-family: Inter, system-ui, sans-serif;
-  font-size: 10px;
-  font-weight: 650;
-  color: #1c1915;
+  font-size: 9px;
+  font-weight: 500;
+  color: #5c656f;
   white-space: nowrap;
-  text-shadow: 0 0 3px #fff, 0 0 3px #fff, 0 1px 0 #fff;
+  text-shadow: 0 0 2px #fff, 0 0 3px #fff, 0 1px 0 #fff;
   pointer-events: none;
 }
-.marker-major.is-done .pin-major,
-.marker-ridge.is-done .pin-ridge,
-.marker-sec.is-done .pin-sec { box-shadow: 0 0 0 2px #1f6b45; }
-.marker-major.is-planned .pin-major,
-.marker-ridge.is-planned .pin-ridge,
-.marker-sec.is-planned .pin-sec { box-shadow: 0 0 0 2px #c4841d; }
+.marker-major.is-done .pin-tri-major polygon,
+.marker-sec.is-done .pin-tri-sec polygon { stroke: #1f6b45; }
+.marker-major.is-planned .pin-tri-major polygon,
+.marker-sec.is-planned .pin-tri-sec polygon { stroke: #c4841d; }
+
+.focus-haze {
+  position: absolute;
+  inset: 0;
+  z-index: 650;
+  pointer-events: none;
+  background: rgba(248, 247, 244, 0.76);
+  opacity: 0;
+  transition: opacity 250ms ease;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+}
+.focus-haze.is-on { opacity: 1; }
+.leaflet-marker-icon.is-outside { opacity: 0.16; }
+.leaflet-marker-icon.is-outside .pin-label { visibility: hidden; }
 
 .map-focus-chip { max-width: 46vw; }
 .map-focus-here {
@@ -1040,9 +1031,8 @@ html.map-cover .map-fabs button {
   font-size: 0.82rem;
 }
 .legend-swatch { position: relative; flex: none; }
-.legend-swatch.pin-major { width: 16px; height: 16px; }
-.legend-swatch.pin-ridge { width: 8px; height: 8px; margin: 0 4px; }
-.legend-swatch.pin-sec { width: 8px; height: 8px; margin: 0 4px; }
+.peak-legend .pin-tri { flex: none; }
+.legend-swatch.pin-ridge { width: 7px; height: 7px; margin: 0 3px; }
 
 .pin-dot.is-done span { box-shadow: 0 0 0 2px #1f6b45; }
 
@@ -1085,7 +1075,7 @@ html.map-cover .map-fabs button {
 
 @media (prefers-reduced-motion: reduce) {
   .map-search, .map-chip, .map-summary, .map-fabs button, #peak-detail,
-  .pin-face, .pin-dot span, .pin-cluster span {
+  .pin-face, .pin-dot span, .pin-cluster span, .focus-haze {
     transition: none !important;
   }
 }
