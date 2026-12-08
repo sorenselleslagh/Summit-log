@@ -14,8 +14,12 @@ var mineSegment = 'planned';
 var mineKinds = {};
 var planStages = {};
 var logbookView = 'timeline';
-var logbookMap = null;
-var logbookMarkers = [];
+var collageLayouts = [];
+var collageWidth = 0;
+var collageWindow = '';
+var collageResize = null;
+var collageScrollBound = false;
+var collageOpen = null;
 var calendarCursor = new Date();
 var calendarTouched = false;
 var donePromptId = '';
@@ -646,6 +650,7 @@ function selectTab(name) {
   }
   dismissPeakPage();
   if (name !== 'explore') leaveExploreMap();
+  if (name !== 'logbook') dismissCollage();
   if (name !== 'plan' && name !== 'logbook' && form) form.classList.add('hidden');
   document.querySelectorAll('#app > nav button').forEach(function (item) {
     item.classList.toggle('active', item.dataset.tab === name);
@@ -6653,18 +6658,19 @@ document.getElementById('collection-progress').addEventListener('click', functio
 });
 
 function refreshLogbookView(done) {
-  if (logbookView === 'map') renderLogbookMap(done);
+  if (logbookView === 'collage') renderCollage(done);
   if (logbookView === 'calendar') renderCalendar(done);
   if (logbookView === 'stats') renderPersonalStats(done);
 }
 
 function setLogbookView(name) {
-  logbookView = name === 'map' || name === 'calendar' || name === 'stats' ? name : 'timeline';
+  logbookView = name === 'collage' || name === 'calendar' || name === 'stats' ? name : 'timeline';
   if (logbookView === 'calendar' && !calendarTouched) {
     var dates = Lgc.doneOrder(items).map(function (item) { return item.date; }).filter(Boolean).sort();
     if (dates.length) calendarCursor = new Date(dates[dates.length - 1] + 'T12:00:00');
   }
-  ['timeline', 'map', 'calendar', 'stats'].forEach(function (view) {
+  if (logbookView !== 'collage') dismissCollage();
+  ['timeline', 'collage', 'calendar', 'stats'].forEach(function (view) {
     var pane = document.getElementById('logbook-' + view);
     if (pane) pane.classList.toggle('hidden', view !== logbookView);
     var button = document.querySelector('#logbook-views [data-view="' + view + '"]');
@@ -6675,33 +6681,363 @@ function setLogbookView(name) {
   refreshLogbookView(Lgc.doneOrder(items).filter(matchesLogbook));
 }
 
-function renderLogbookMap(done) {
-  var box = document.getElementById('logbook-map');
-  if (!box || typeof L === 'undefined') {
-    if (box) box.replaceChildren(el('p', { class: 'muted', text: 'The map did not load.' }));
+function collageDate(iso) {
+  var months = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+  var parts = String(iso || '').slice(0, 10).split('-');
+  var month = months[Number(parts[1]) - 1];
+  if (!month || parts.length < 3) return '';
+  return month + ' ' + Number(parts[2]);
+}
+
+// Colour blocks stand in for prints. A later photo URL can fill the same shot.
+function collagePhotoUrl() {
+  return '';
+}
+
+function paintCollageShot(shot, item) {
+  var url = collagePhotoUrl(item);
+  if (!url) return;
+  shot.style.backgroundImage = 'url("' + String(url).replace(/"/g, '') + '")';
+  shot.style.backgroundSize = 'cover';
+  shot.style.backgroundPosition = 'center';
+}
+
+function collageNoteLine(item) {
+  var line = String(item && item.notes || '').split('\n')[0].trim();
+  if (line.length > 88) return line.slice(0, 86) + '…';
+  return line;
+}
+
+function collageMetrics(item) {
+  var bits = [];
+  if (item.kind !== 'route' && Number(item.elevation) > 0) bits.push(item.elevation + ' m');
+  if (item.grade) bits.push(item.grade);
+  if (Number(item.distance) > 0) bits.push(item.distance + ' km');
+  if (Number(item.elevationGain) > 0) bits.push(item.elevationGain + ' m gain');
+  if (item.partnersWith) bits.push(item.partnersWith);
+  if (item.duration) bits.push(item.duration);
+  return bits.join(' · ');
+}
+
+function collageCardNode(id) {
+  var nodes = document.querySelectorAll('#logbook-collage .collage-card');
+  var i;
+  for (i = 0; i < nodes.length; i++) {
+    if (nodes[i].getAttribute('data-id') === id) return nodes[i];
+  }
+  return null;
+}
+
+function collageLayoutFor(id) {
+  var i;
+  for (i = 0; i < collageLayouts.length; i++) {
+    if (collageLayouts[i].id === id) return collageLayouts[i];
+  }
+  return null;
+}
+
+function paintCollageCards(done) {
+  var stage = document.querySelector('#logbook-collage .collage-stage');
+  if (!stage || !collageLayouts.length) return;
+  var byId = {};
+  done.forEach(function (item) { byId[item.id] = item; });
+  var rect = stage.getBoundingClientRect();
+  var start = -rect.top - 560;
+  var end = -rect.top + window.innerHeight + 560;
+  var want = [];
+  collageLayouts.forEach(function (card) {
+    if (card.y + card.h < start || card.y > end) return;
+    if (byId[card.id]) want.push(card);
+  });
+  var key = want.map(function (card) { return card.id; }).join('\n');
+  if (key === collageWindow && stage.childNodes.length === want.length) return;
+  collageWindow = key;
+  stage.replaceChildren.apply(stage, want.map(function (card) {
+    var item = byId[card.id];
+    var button = el('button', {
+      class: 'collage-card tint-' + timelineTint(item) + (card.caption ? ' has-caption' : ''),
+      type: 'button',
+      'data-id': item.id,
+      'aria-label': item.name
+    });
+    button.style.left = card.x + 'px';
+    button.style.top = card.y + 'px';
+    button.style.width = card.w + 'px';
+    button.style.height = card.h + 'px';
+    button.style.zIndex = String(card.z);
+    button.style.setProperty('--rot', card.rot + 'deg');
+    button.style.setProperty('--angle', card.angle + 'deg');
+    var shot = el('span', { class: 'collage-shot', 'data-photo': item.id });
+    paintCollageShot(shot, item);
+    var bits = [shot];
+    if (card.caption) {
+      var line = collageNoteLine(item);
+      bits.push(el('span', { class: 'collage-copy' },
+        el('strong', { class: 'collage-name', text: item.name }),
+        el('span', { class: 'collage-date', text: collageDate(item.date || item.createdAt) }),
+        line ? el('span', { class: 'collage-line', text: line }) : null
+      ));
+    }
+    bits.forEach(function (node) { if (node) button.appendChild(node); });
+    return button;
+  }));
+}
+
+function bindCollageScroll() {
+  if (collageScrollBound) return;
+  var main = document.querySelector('#app main');
+  if (!main) return;
+  collageScrollBound = true;
+  var ticking = false;
+  main.addEventListener('scroll', function () {
+    if (logbookView !== 'collage' || ticking) return;
+    ticking = true;
+    requestAnimationFrame(function () {
+      ticking = false;
+      if (logbookView !== 'collage') return;
+      paintCollageCards(Lgc.doneOrder(items).filter(matchesLogbook));
+    });
+  }, { passive: true });
+}
+
+function renderCollage(done) {
+  var box = document.getElementById('logbook-collage');
+  if (!box) return;
+  bindCollageScroll();
+  if (!collageResize && window.ResizeObserver) {
+    collageResize = new ResizeObserver(function () {
+      if (logbookView !== 'collage' || collageOpen) return;
+      var next = box.clientWidth;
+      if (!next || Math.abs(next - collageWidth) < 2) return;
+      collageWidth = next;
+      renderCollage(Lgc.doneOrder(items).filter(matchesLogbook));
+    });
+    collageResize.observe(box);
+  }
+  if (!done.length) {
+    collageLayouts = [];
+    collageWindow = '';
+    collageWidth = box.clientWidth || collageWidth;
+    var search = document.getElementById('logbook-search');
+    var narrowed = !!((search && search.value.trim()) || Object.keys(mineKinds).some(function (kind) { return mineKinds[kind]; }));
+    box.replaceChildren(narrowed
+      ? el('p', { class: 'collage-empty-note', text: 'Nothing matches.' })
+      : el('div', { class: 'collage-empty' },
+        el('p', { class: 'timeline-empty-kicker', text: 'collage' }),
+        el('h3', { text: 'No prints yet.' }),
+        el('p', { text: 'Log a summit, a route, or a walk. Each one becomes a card in this pile.' })
+      ));
     return;
   }
-  if (!logbookMap) {
-    logbookMap = L.map(box, { zoomControl: false }).setView([46.5, 8.5], 5);
-    mutedTiles().addTo(logbookMap);
-    quietAttribution(logbookMap);
-  }
-  logbookMarkers.forEach(function (marker) { logbookMap.removeLayer(marker); });
-  logbookMarkers = [];
-  var bounds = [];
-  done.forEach(function (item) {
-    if (!Lgc.hasCoords(item)) return;
-    var marker = L.circleMarker([item.lat, item.lng], { radius: 7, color: '#3b82f6', fillColor: '#3b82f6', fillOpacity: 0.85 }).addTo(logbookMap);
-    marker.bindPopup(item.name);
-    logbookMarkers.push(marker);
-    bounds.push([item.lat, item.lng]);
-  });
-  setTimeout(function () {
-    if (!logbookMap) return;
-    logbookMap.invalidateSize();
-    if (bounds.length) logbookMap.fitBounds(bounds, { padding: [24, 24], maxZoom: 8 });
-  }, 60);
+  var width = box.clientWidth || collageWidth || 360;
+  collageWidth = width;
+  var layout = Lgc.collageLayout(done, width);
+  collageLayouts = layout.cards;
+  collageWindow = '';
+  var stage = el('div', { class: 'collage-stage' });
+  stage.style.height = layout.height + 'px';
+  box.replaceChildren(stage);
+  paintCollageCards(done);
 }
+
+function collageCenter(id) {
+  var card = collageLayoutFor(id);
+  var node = collageCardNode(id);
+  if (node) {
+    var box = node.getBoundingClientRect();
+    return {
+      x: box.left + box.width / 2,
+      y: box.top + box.height / 2,
+      w: card ? card.w : box.width,
+      h: card ? card.h : box.height,
+      rot: card ? card.rot : 0
+    };
+  }
+  var stage = document.querySelector('#logbook-collage .collage-stage');
+  if (!card || !stage) return null;
+  var rect = stage.getBoundingClientRect();
+  return {
+    x: rect.left + card.x + card.w / 2,
+    y: rect.top + card.y + card.h / 2,
+    w: card.w,
+    h: card.h,
+    rot: card.rot
+  };
+}
+
+function collageInvert(detail, from) {
+  var last = detail.getBoundingClientRect();
+  var sx = from.w / Math.max(1, last.width);
+  var sy = from.h / Math.max(1, last.height);
+  var tx = from.x - (last.left + last.width / 2);
+  var ty = from.y - (last.top + last.height / 2);
+  return 'translate(' + tx + 'px, ' + ty + 'px) rotate(' + from.rot + 'deg) scale(' + sx + ', ' + sy + ')';
+}
+
+function collageDetail(item) {
+  var when = collageDate(item.date || item.createdAt);
+  var metrics = collageMetrics(item);
+  var detail = el('article', {
+    class: 'collage-detail tint-' + timelineTint(item),
+    role: 'dialog',
+    'aria-modal': 'true',
+    'aria-label': item.name
+  });
+  detail.style.setProperty('--angle', ((collageLayoutFor(item.id) || {}).angle || 150) + 'deg');
+  var close = el('button', { class: 'collage-close', type: 'button', 'aria-label': 'Close', text: '×' });
+  close.addEventListener('click', requestCollageClose);
+  var shot = el('span', { class: 'collage-shot is-large', 'data-photo': item.id });
+  paintCollageShot(shot, item);
+  var copy = el('div', { class: 'collage-detail-copy' },
+    el('h2', { text: item.name }),
+    when ? el('p', { class: 'collage-date', text: when }) : null,
+    metrics ? el('p', { class: 'collage-metrics', text: metrics }) : null,
+    item.notes ? el('p', { class: 'collage-note', text: item.notes }) : el('p', { class: 'collage-note is-quiet', text: 'No note yet.' })
+  );
+  detail.appendChild(close);
+  detail.appendChild(shot);
+  detail.appendChild(copy);
+  return detail;
+}
+
+function openCollage(id) {
+  if (collageOpen) return;
+  var item = null;
+  items.forEach(function (entry) {
+    if (entry && entry.id === id && entry.status !== 'planned') item = entry;
+  });
+  var from = collageCenter(id);
+  if (!item || !from) return;
+  var reduced = prefersReducedMotion();
+  var overlay = el('div', { class: 'collage-overlay' + (reduced ? ' is-quiet' : '') });
+  var dim = el('button', { class: 'collage-dim', type: 'button', 'aria-label': 'Close entry' });
+  dim.addEventListener('click', requestCollageClose);
+  var detail = collageDetail(item);
+  overlay.appendChild(dim);
+  overlay.appendChild(detail);
+  document.body.appendChild(overlay);
+  var stage = document.querySelector('#logbook-collage .collage-stage');
+  if (stage) stage.classList.add('is-dim');
+  collageOpen = { id: id, overlay: overlay, detail: detail, history: false };
+  if (!reduced) {
+    detail.style.visibility = 'hidden';
+    detail.style.transform = collageInvert(detail, from);
+    detail.style.visibility = 'visible';
+    requestAnimationFrame(function () {
+      requestAnimationFrame(function () {
+        if (!collageOpen || collageOpen.detail !== detail) return;
+        detail.style.transition = 'transform 420ms cubic-bezier(0.22, 1.24, 0.36, 1), opacity 420ms ease';
+        detail.classList.add('is-open');
+        detail.style.transform = 'none';
+      });
+    });
+  } else {
+    detail.style.opacity = '0';
+    requestAnimationFrame(function () {
+      detail.style.transition = 'opacity 280ms linear';
+      detail.style.opacity = '1';
+      detail.classList.add('is-open');
+    });
+  }
+  try {
+    history.pushState({ collage: id }, '');
+    collageOpen.history = true;
+  } catch (err) { /* the close button still returns to the pile */ }
+  var closeBtn = detail.querySelector('.collage-close');
+  if (closeBtn) closeBtn.focus();
+  bindCollageSwipe(detail);
+}
+
+function bindCollageSwipe(detail) {
+  var swipe = null;
+  detail.addEventListener('pointerdown', function (event) {
+    if (event.pointerType === 'mouse' && event.button !== 0) return;
+    var handle = event.target.closest ? event.target.closest('.collage-shot, .collage-close') : null;
+    if (!handle || !detail.contains(handle)) return;
+    swipe = { id: event.pointerId, x: event.clientX, y: event.clientY };
+  });
+  detail.addEventListener('pointerup', function (event) {
+    if (!swipe || event.pointerId !== swipe.id) return;
+    var dy = event.clientY - swipe.y;
+    var dx = Math.abs(event.clientX - swipe.x);
+    swipe = null;
+    if (dy > 72 && dx < 56) requestCollageClose();
+  });
+  detail.addEventListener('pointercancel', function () { swipe = null; });
+}
+
+function requestCollageClose() {
+  if (!collageOpen) return;
+  if (collageOpen.history) {
+    collageOpen.history = false;
+    history.back();
+    return;
+  }
+  animateCollageClose();
+}
+
+function animateCollageClose() {
+  var open = collageOpen;
+  if (!open) return;
+  collageOpen = null;
+  var detail = open.detail;
+  var reduced = prefersReducedMotion();
+  var from = collageCenter(open.id);
+  detail.classList.remove('is-open');
+  if (!reduced && from) {
+    detail.style.transition = 'transform 420ms cubic-bezier(0.22, 1.24, 0.36, 1), opacity 360ms ease';
+    detail.style.transform = collageInvert(detail, from);
+    detail.style.opacity = '0.15';
+  } else {
+    detail.style.transition = 'opacity 240ms linear';
+    detail.style.opacity = '0';
+  }
+  var dim = open.overlay.querySelector('.collage-dim');
+  if (dim) {
+    dim.style.transition = 'opacity 280ms ease';
+    dim.style.opacity = '0';
+  }
+  var finished = false;
+  function finish() {
+    if (finished) return;
+    finished = true;
+    var stage = document.querySelector('#logbook-collage .collage-stage');
+    if (stage) stage.classList.remove('is-dim');
+    if (open.overlay.parentNode) open.overlay.parentNode.removeChild(open.overlay);
+    var card = collageCardNode(open.id);
+    if (card) card.focus();
+  }
+  detail.addEventListener('transitionend', function (event) {
+    if (event.target !== detail) return;
+    finish();
+  });
+  setTimeout(finish, 520);
+}
+
+function dismissCollage() {
+  if (!collageOpen) return;
+  var open = collageOpen;
+  collageOpen = null;
+  if (open.history) {
+    open.history = false;
+    history.back();
+  }
+  var stage = document.querySelector('#logbook-collage .collage-stage');
+  if (stage) stage.classList.remove('is-dim');
+  if (open.overlay.parentNode) open.overlay.parentNode.removeChild(open.overlay);
+}
+
+document.getElementById('logbook-collage').addEventListener('click', function (event) {
+  var card = event.target.closest ? event.target.closest('.collage-card') : null;
+  if (!card || !event.currentTarget.contains(card)) return;
+  openCollage(card.getAttribute('data-id'));
+});
+
+window.addEventListener('popstate', function () {
+  if (!collageOpen) return;
+  collageOpen.history = false;
+  animateCollageClose();
+});
 
 function renderCalendar(done) {
   var box = document.getElementById('logbook-calendar');
