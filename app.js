@@ -826,15 +826,6 @@ function requestCloseDock() {
   closeDockMenu(true);
 }
 
-function openDockSearch() {
-  requestCloseDock();
-  if (activeTabName() !== 'explore') selectTab('explore');
-  window.setTimeout(function () {
-    var input = document.getElementById('map-query');
-    if (input) input.focus();
-  }, 100);
-}
-
 function openDockGreet() {
   requestCloseDock();
   var who = dockIdentity();
@@ -861,7 +852,6 @@ document.getElementById('dock-menu').addEventListener('click', function () {
   if (dockMenuOpen()) requestCloseDock();
   else openDockMenu();
 });
-document.getElementById('dock-search').addEventListener('click', openDockSearch);
 document.getElementById('dock-greet').addEventListener('click', openDockGreet);
 document.addEventListener('keydown', function (event) {
   if (!dockMenuOpen()) return;
