@@ -2356,6 +2356,39 @@ function bindMapHandle() {
   handle.addEventListener('pointercancel', endSwipe);
 }
 
+function bindMarkerPress(root) {
+  var press = null;
+  root.addEventListener('pointerdown', function (event) {
+    if (event.pointerType === 'mouse') return;
+    var marker = event.target && event.target.closest ? event.target.closest('.leaflet-marker-icon') : null;
+    if (!marker) return;
+    press = { id: event.pointerId, x: event.clientX, y: event.clientY, marker: marker, pan: false };
+    marker.classList.add('is-press');
+  });
+  root.addEventListener('pointermove', function (event) {
+    if (!press || event.pointerId !== press.id || press.pan) return;
+    if (Math.abs(event.clientX - press.x) > 8 || Math.abs(event.clientY - press.y) > 8) {
+      press.pan = true;
+      press.marker.classList.remove('is-press');
+      press.marker.classList.remove('is-pop');
+    }
+  });
+  function endPress(event) {
+    if (!press || event.pointerId !== press.id) return;
+    var marker = press.marker;
+    var pan = press.pan;
+    press = null;
+    marker.classList.remove('is-press');
+    if (pan || prefersReducedMotion()) return;
+    marker.classList.remove('is-pop');
+    marker.offsetWidth;
+    marker.classList.add('is-pop');
+    setTimeout(function () { marker.classList.remove('is-pop'); }, 220);
+  }
+  root.addEventListener('pointerup', endPress);
+  root.addEventListener('pointercancel', endPress);
+}
+
 function initMap() {
   if (typeof L === 'undefined') {
     showMapFallback();
@@ -2379,6 +2412,7 @@ function initMap() {
         showMapStatus('Location is unavailable on this device.');
       });
       map.on('zoomend moveend', function () { updateMapMarkers(); });
+      bindMarkerPress(map.getContainer());
       map.on('click', function (event) {
         if (suppressMapClick) {
           suppressMapClick = false;
@@ -2797,30 +2831,35 @@ function peakMarker(feature, zoom) {
   var labelOn = personal ? zoom >= 11 : (rank === 'major' && zoom >= 7) || (rank === 'secondary' && zoom >= 12) || (rank === 'ridge' && zoom >= 14);
   var outside = feature.zone === 'outside';
   if (outside) labelOn = false;
-  var label = labelOn ? '<span class="pin-label">' + markerLabel(feature.name) + '</span>' : '';
+  var labelHtml = '<span class="pin-label' + (labelOn ? ' is-on' : '') + '">' + markerLabel(feature.name) + '</span>';
   var state = markerClass(feature) + (outside ? ' is-outside' : '');
-  if (personal) {
-    return { className: 'photo-pin' + state, html: photoFace(feature) + label, iconSize: [28, 28], iconAnchor: [14, 14], tip: labelOn ? '' : (feature.name || '') };
-  }
-  if (rank === 'major') {
+  function shell(inner, originX, originY, size, anchor) {
     return {
-      className: 'marker-major' + state,
-      html: '<svg class="pin-tri pin-tri-major" viewBox="0 0 12 10" aria-hidden="true"><polygon points="6,0.7 11.3,9.3 0.7,9.3"/></svg>' + label,
-      iconSize: [13, 11],
-      iconAnchor: [6, 10],
+      className: state,
+      html: '<span class="pin-hit" style="transform-origin:' + originX + 'px ' + originY + 'px">' + inner + labelHtml + '</span>',
+      iconSize: size,
+      iconAnchor: anchor,
       tip: labelOn ? '' : (feature.name || '')
     };
   }
-  if (rank === 'ridge') {
-    return { className: 'marker-ridge' + state, html: '<span class="pin-ridge"></span>' + label, iconSize: [10, 10], iconAnchor: [5, 5], tip: labelOn ? '' : (feature.name || '') };
+  if (personal) {
+    var drawn = shell(photoFace(feature), 14, 14, [28, 28], [14, 14]);
+    drawn.className = 'photo-pin' + state;
+    return drawn;
   }
-  return {
-    className: 'marker-sec' + state,
-    html: '<svg class="pin-tri pin-tri-sec" viewBox="0 0 12 10" aria-hidden="true"><polygon points="6,1.2 10.6,9 1.4,9"/></svg>' + label,
-    iconSize: [9, 8],
-    iconAnchor: [4, 7],
-    tip: labelOn ? '' : (feature.name || '')
-  };
+  if (rank === 'major') {
+    var major = shell('<svg class="pin-tri pin-tri-major" viewBox="0 0 12 10" aria-hidden="true"><polygon points="6,0.7 11.3,9.3 0.7,9.3"/></svg>', 6, 10, [13, 11], [6, 10]);
+    major.className = 'marker-major' + state;
+    return major;
+  }
+  if (rank === 'ridge') {
+    var ridge = shell('<span class="pin-ridge"></span>', 5, 5, [10, 10], [5, 5]);
+    ridge.className = 'marker-ridge' + state;
+    return ridge;
+  }
+  var secondary = shell('<svg class="pin-tri pin-tri-sec" viewBox="0 0 12 10" aria-hidden="true"><polygon points="6,1.2 10.6,9 1.4,9"/></svg>', 4, 7, [9, 8], [4, 7]);
+  secondary.className = 'marker-sec' + state;
+  return secondary;
 }
 
 function markerSpecs() {
