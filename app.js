@@ -121,6 +121,7 @@ function refreshAccountButton() {
   }
   paint(avatar);
   paint(mapAvatar);
+  paintDock();
   if (!button) return;
   if (window.SummitAccount && SummitAccount.configured()) {
     button.textContent = SummitAccount.user() ? 'Sign out' : 'Sign in';
@@ -637,8 +638,12 @@ function watchChrome() {
   if (window.visualViewport) window.visualViewport.addEventListener('resize', fitMap);
 }
 
+function dockRows() {
+  return document.querySelectorAll('#dock-sheet [data-tab]');
+}
+
 function selectTab(name) {
-  var currentBtn = document.querySelector('#app > nav button.active');
+  var currentBtn = document.querySelector('#dock-sheet [data-tab].active');
   var sameTab = currentBtn && currentBtn.dataset.tab === name;
   if (window.SummitChat && SummitChat.isOpen && SummitChat.isOpen()) {
     SummitChat.hideMessages();
@@ -647,8 +652,11 @@ function selectTab(name) {
   dismissPeakPage();
   if (name !== 'explore') leaveExploreMap();
   if (name !== 'plan' && name !== 'logbook' && form) form.classList.add('hidden');
-  document.querySelectorAll('#app > nav button').forEach(function (item) {
-    item.classList.toggle('active', item.dataset.tab === name);
+  dockRows().forEach(function (item) {
+    var on = item.dataset.tab === name;
+    item.classList.toggle('active', on);
+    if (on) item.setAttribute('aria-current', 'page');
+    else item.removeAttribute('aria-current');
   });
   document.querySelectorAll('.tab').forEach(function (section) {
     section.classList.toggle('hidden', section.id !== name);
@@ -713,9 +721,169 @@ function leaveExploreMap() {
   setMapGestures(false);
 }
 
-document.querySelectorAll('#app > nav button').forEach(function (btn) {
-  btn.addEventListener('click', function () { selectTab(btn.dataset.tab); });
+function dockGuestMark(node) {
+  if (!node) return;
+  var svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  var circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+  circle.setAttribute('cx', '12');
+  circle.setAttribute('cy', '9');
+  circle.setAttribute('r', '3.2');
+  circle.setAttribute('fill', 'none');
+  circle.setAttribute('stroke', 'currentColor');
+  circle.setAttribute('stroke-width', '1.8');
+  var path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  path.setAttribute('d', 'M5.5 19.2c.8-3 3-4.6 6.5-4.6s5.7 1.6 6.5 4.6');
+  path.setAttribute('fill', 'none');
+  path.setAttribute('stroke', 'currentColor');
+  path.setAttribute('stroke-width', '1.8');
+  path.setAttribute('stroke-linecap', 'round');
+  svg.appendChild(circle);
+  svg.appendChild(path);
+  node.replaceChildren(svg);
+}
+
+function dockIdentity() {
+  var account = window.SummitAccount;
+  var configured = !!(account && account.configured && account.configured());
+  var user = configured && account.user ? account.user() : null;
+  if (configured) {
+    if (!user) return { signed: false, id: '', name: '' };
+    return { signed: true, id: user.id || '', name: user.displayName || currentUser || '' };
+  }
+  if (currentUser) return { signed: true, id: '', name: currentUser };
+  return { signed: false, id: '', name: '' };
+}
+
+function paintDock() {
+  var greet = document.getElementById('dock-greet');
+  var text = document.getElementById('dock-greet-text');
+  var avatar = document.getElementById('dock-avatar');
+  if (!greet || !text || !avatar) return;
+  var who = dockIdentity();
+  if (!who.signed) {
+    text.textContent = 'Sign in';
+    greet.setAttribute('aria-label', 'Sign in');
+    dockGuestMark(avatar);
+    return;
+  }
+  var first = String(who.name || '').trim().split(/\s+/)[0];
+  text.textContent = first ? 'Hi, ' + first + '!' : 'Hi!';
+  greet.setAttribute('aria-label', first ? 'Hi, ' + first : 'Profile');
+  if (window.SummitChat && SummitChat.paintAvatar) SummitChat.paintAvatar(avatar, who.id, who.name || 'You');
+  else avatar.textContent = yourInitials();
+}
+
+var dockHistory = false;
+
+function dockMenuOpen() {
+  var sheet = document.getElementById('dock-sheet');
+  return !!(sheet && !sheet.hidden);
+}
+
+function openDockMenu() {
+  var sheet = document.getElementById('dock-sheet');
+  var button = document.getElementById('dock-menu');
+  if (!sheet || dockMenuOpen()) return;
+  sheet.hidden = false;
+  if (button) button.setAttribute('aria-expanded', 'true');
+  if (prefersReducedMotion()) sheet.classList.add('is-open');
+  else requestAnimationFrame(function () { sheet.classList.add('is-open'); });
+  var current = sheet.querySelector('.dock-row.active') || sheet.querySelector('.dock-row');
+  if (current) current.focus();
+  try {
+    history.pushState({ dockMenu: true }, '');
+    dockHistory = true;
+  } catch (err) { /* the backdrop still closes the menu */ }
+}
+
+function closeDockMenu(fromPop) {
+  var sheet = document.getElementById('dock-sheet');
+  var button = document.getElementById('dock-menu');
+  if (!sheet || sheet.hidden) return;
+  sheet.classList.remove('is-open');
+  if (button) button.setAttribute('aria-expanded', 'false');
+  var finish = function () {
+    if (!sheet.classList.contains('is-open')) sheet.hidden = true;
+  };
+  if (prefersReducedMotion()) finish();
+  else window.setTimeout(finish, 260);
+  if (!fromPop && dockHistory) {
+    dockHistory = false;
+    history.back();
+  } else dockHistory = false;
+  if (button) button.focus();
+}
+
+function requestCloseDock() {
+  if (!dockMenuOpen()) return;
+  if (dockHistory) {
+    dockHistory = false;
+    history.back();
+    return;
+  }
+  closeDockMenu(true);
+}
+
+function openDockSearch() {
+  requestCloseDock();
+  if (activeTabName() !== 'explore') selectTab('explore');
+  window.setTimeout(function () {
+    var input = document.getElementById('map-query');
+    if (input) input.focus();
+  }, 100);
+}
+
+function openDockGreet() {
+  requestCloseDock();
+  var who = dockIdentity();
+  if (!who.signed) {
+    if (window.SummitAccount && SummitAccount.configured && SummitAccount.configured()) paintAuthMode('signin');
+    else showLogin();
+    return;
+  }
+  selectTab('profile');
+}
+
+document.getElementById('dock-sheet').addEventListener('click', function (event) {
+  var backdrop = event.target.closest ? event.target.closest('.dock-backdrop') : null;
+  if (backdrop) {
+    requestCloseDock();
+    return;
+  }
+  var btn = event.target.closest ? event.target.closest('[data-tab]') : null;
+  if (!btn || !event.currentTarget.contains(btn)) return;
+  selectTab(btn.dataset.tab);
+  requestCloseDock();
 });
+document.getElementById('dock-menu').addEventListener('click', function () {
+  if (dockMenuOpen()) requestCloseDock();
+  else openDockMenu();
+});
+document.getElementById('dock-search').addEventListener('click', openDockSearch);
+document.getElementById('dock-greet').addEventListener('click', openDockGreet);
+document.addEventListener('keydown', function (event) {
+  if (!dockMenuOpen()) return;
+  if (event.key === 'Escape') {
+    event.preventDefault();
+    event.stopPropagation();
+    requestCloseDock();
+    return;
+  }
+  if (event.key !== 'Tab') return;
+  var nodes = document.querySelectorAll('#dock-sheet .dock-row');
+  if (!nodes.length) return;
+  var first = nodes[0];
+  var last = nodes[nodes.length - 1];
+  if (event.shiftKey && document.activeElement === first) {
+    event.preventDefault();
+    last.focus();
+  } else if (!event.shiftKey && document.activeElement === last) {
+    event.preventDefault();
+    first.focus();
+  }
+}, true);
 
 // ---- Intro cards ----
 var introArtLoaded = false;
@@ -1194,7 +1362,7 @@ function syncTimelinePin() {
 }
 
 function activeTabName() {
-  var btn = document.querySelector('#app > nav button.active');
+  var btn = document.querySelector('#dock-sheet [data-tab].active');
   return btn && btn.dataset.tab || 'plan';
 }
 
@@ -3975,6 +4143,10 @@ if (layersBtn) layersBtn.addEventListener('click', function () {
 document.getElementById('collections-close').addEventListener('click', requestCloseSheet);
 document.getElementById('layers-close').addEventListener('click', requestCloseSheet);
 window.addEventListener('popstate', function (event) {
+  if (dockMenuOpen()) {
+    closeDockMenu(true);
+    return;
+  }
   if (mapHistoryLock) {
     mapHistoryLock = false;
     return;
@@ -6826,6 +6998,7 @@ function focusFieldIntoView(target) {
 }
 
 document.addEventListener('focusin', function (event) {
+  syncDockKeyboard();
   focusFieldIntoView(event.target);
 });
 document.addEventListener('focusout', function (event) {
@@ -6836,8 +7009,17 @@ document.addEventListener('focusout', function (event) {
     if (!active || !active.closest || !active.closest('.composer')) placeChatAboveKeyboard();
   }, 60);
 });
+function syncDockKeyboard() {
+  var dock = document.getElementById('dock');
+  if (!dock || !window.visualViewport) return;
+  var active = document.activeElement;
+  var field = active && active.matches && active.matches('input, textarea');
+  var gap = window.innerHeight - window.visualViewport.height;
+  dock.classList.toggle('is-hidden', !!(field && gap > 80));
+}
 if (window.visualViewport) {
   window.visualViewport.addEventListener('resize', function () {
+    syncDockKeyboard();
     var active = document.activeElement;
     if (active && active.closest && active.closest('.composer')) placeChatAboveKeyboard();
     else focusFieldIntoView(active);

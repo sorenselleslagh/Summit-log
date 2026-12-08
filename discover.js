@@ -34,7 +34,7 @@
     var pills = document.querySelector('.map-pills');
     var top = 148;
     if (pills) top = Math.max(120, pills.getBoundingClientRect().bottom - rect.top + 10);
-    var bottomGap = 78;
+    var bottomGap = 124;
     return { rect: rect, top: top, bottom: rect.height - bottomGap - 56, size: 56, pad: 12 };
   }
 
