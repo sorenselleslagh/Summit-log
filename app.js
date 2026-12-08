@@ -2770,48 +2770,57 @@ function declutterPeaks(features, zoom) {
   });
   var lat = map ? map.getCenter().lat : 46;
   var metres = 156543.03 * Math.cos(lat * Math.PI / 180) / Math.pow(2, zoom || 6);
-  var cellPx = zoom < 7 ? 28 : zoom < 10 ? 34 : 42;
+  // Overview cells are about a label wide, so names do not stack.
+  var cellPx = zoom < 9 ? 72 : zoom < 12 ? 34 : 22;
   var cell = (metres * cellPx) / 111320;
   if (!(cell > 0)) return features;
   var kept = {};
-  var personal = [];
   function score(feature) {
-    var rank = feature.rank === 'major' ? 3 : feature.rank === 'secondary' ? 2 : feature.rank === 'ridge' ? 1 : 0;
+    var tier = (feature.planned || feature.done) ? 4 : feature.rank === 'major' ? 3 : feature.rank === 'secondary' ? 2 : feature.rank === 'ridge' ? 1 : 0;
     var prom = (feature.peak && feature.peak.prominence) || 0;
     var ele = (feature.peak && feature.peak.elevation) || 0;
-    var wiki = feature.peak && feature.peak.wikidata ? 1 : 0;
-    return rank * 1e9 + prom * 1000 + ele + wiki;
+    return tier * 1e12 + prom * 1e6 + ele;
   }
   peaks.forEach(function (feature) {
-    if (feature.planned || feature.done) {
-      personal.push(feature);
-      return;
-    }
     var key = Math.floor(feature.lat / cell) + ':' + Math.floor(feature.lng / cell);
     var prev = kept[key];
     if (!prev || score(feature) > score(prev)) kept[key] = feature;
   });
-  var winners = personal.slice();
+  var winners = [];
   Object.keys(kept).forEach(function (key) { winners.push(kept[key]); });
   return winners.concat(rest);
 }
 
 function peakMarker(feature, zoom) {
   var rank = feature.rank || 'secondary';
-  var labelOn = (rank === 'major' && zoom >= 6) || zoom >= 13;
+  var personal = !!(feature.planned || feature.done);
+  var labelOn = personal ? zoom >= 11 : (rank === 'major' && zoom >= 7) || (rank === 'secondary' && zoom >= 12) || (rank === 'ridge' && zoom >= 14);
+  var outside = feature.zone === 'outside';
+  if (outside) labelOn = false;
   var label = labelOn ? '<span class="pin-label">' + markerLabel(feature.name) + '</span>' : '';
-  var state = markerClass(feature);
+  var state = markerClass(feature) + (outside ? ' is-outside' : '');
+  if (personal) {
+    return { className: 'photo-pin' + state, html: photoFace(feature) + label, iconSize: [28, 28], iconAnchor: [14, 14], tip: labelOn ? '' : (feature.name || '') };
+  }
   if (rank === 'major') {
-    var face = photoFace(feature);
-    if (face.indexOf('background-image') >= 0) {
-      return { className: 'photo-pin' + state, html: face + label, iconSize: [44, 44], iconAnchor: [22, 22] };
-    }
-    return { className: 'marker-major' + state, html: '<span class="pin-major"><i></i></span>' + label, iconSize: [22, 22], iconAnchor: [11, 11] };
+    return {
+      className: 'marker-major' + state,
+      html: '<svg class="pin-tri pin-tri-major" viewBox="0 0 12 10" aria-hidden="true"><polygon points="6,0.7 11.3,9.3 0.7,9.3"/></svg>' + label,
+      iconSize: [13, 11],
+      iconAnchor: [6, 10],
+      tip: labelOn ? '' : (feature.name || '')
+    };
   }
   if (rank === 'ridge') {
-    return { className: 'marker-ridge' + state, html: '<span class="pin-ridge"></span>' + label, iconSize: [14, 14], iconAnchor: [7, 7] };
+    return { className: 'marker-ridge' + state, html: '<span class="pin-ridge"></span>' + label, iconSize: [10, 10], iconAnchor: [5, 5], tip: labelOn ? '' : (feature.name || '') };
   }
-  return { className: 'marker-sec' + state, html: '<span class="pin-sec"></span>' + label, iconSize: [12, 12], iconAnchor: [6, 6] };
+  return {
+    className: 'marker-sec' + state,
+    html: '<svg class="pin-tri pin-tri-sec" viewBox="0 0 12 10" aria-hidden="true"><polygon points="6,1.2 10.6,9 1.4,9"/></svg>' + label,
+    iconSize: [9, 8],
+    iconAnchor: [4, 7],
+    tip: labelOn ? '' : (feature.name || '')
+  };
 }
 
 function markerSpecs() {
@@ -2833,7 +2842,7 @@ function markerSpecs() {
       key: feature.rank + ':' + featureKey(feature),
       lat: feature.lat,
       lng: feature.lng,
-      tooltip: feature.rank === 'major' ? '' : (feature.name || ''),
+      tooltip: drawn.tip || '',
       icon: L.divIcon(drawn),
       onClick: function () { openFeature(feature); }
     });
@@ -2885,23 +2894,74 @@ function paintFocusChip() {
   if (name) name.textContent = mapFocus ? mapFocus.name : '';
 }
 
-function paintFocusMask() {
-  if (focusMask && map) {
-    map.removeLayer(focusMask);
-    focusMask = null;
+var focusHazeEl = null;
+var focusHazeBound = false;
+var focusHazeTimer = 0;
+
+function ensureFocusHaze() {
+  if (focusHazeEl) return focusHazeEl;
+  var el = document.createElement('div');
+  el.className = 'focus-haze';
+  el.setAttribute('aria-hidden', 'true');
+  map.getContainer().appendChild(el);
+  focusHazeEl = el;
+  if (!focusHazeBound) {
+    map.on('move zoom resize', positionFocusHaze);
+    focusHazeBound = true;
   }
-  if (!map || !mapFocus) return;
-  var south = mapFocus.south;
-  var north = mapFocus.north;
-  var west = mapFocus.west;
-  var east = mapFocus.east;
-  var style = { stroke: false, fillColor: '#1c1915', fillOpacity: 0.42, interactive: false };
-  focusMask = L.layerGroup([
-    L.polygon([[-85, -200], [south, -200], [south, 200], [-85, 200]], style),
-    L.polygon([[north, -200], [85, -200], [85, 200], [north, 200]], style),
-    L.polygon([[south, -200], [north, -200], [north, west], [south, west]], style),
-    L.polygon([[south, east], [north, east], [north, 200], [south, 200]], style)
-  ]).addTo(map);
+  return el;
+}
+
+function positionFocusHaze() {
+  if (!focusHazeEl || !mapFocus || !map) return;
+  var sw = map.latLngToContainerPoint([mapFocus.south, mapFocus.west]);
+  var ne = map.latLngToContainerPoint([mapFocus.north, mapFocus.east]);
+  var cx = (sw.x + ne.x) / 2;
+  var cy = (sw.y + ne.y) / 2;
+  var rx = Math.max(48, Math.abs(ne.x - sw.x) / 2);
+  var ry = Math.max(48, Math.abs(ne.y - sw.y) / 2);
+  var viewW = map.getSize().x || 390;
+  var feather = Math.max(80, Math.min(140, viewW * 0.3));
+  var ox = rx + feather;
+  var oy = ry + feather;
+  var inner = Math.max(12, Math.min(86, (rx / ox) * 100));
+  var mask = 'radial-gradient(ellipse ' + Math.round(ox) + 'px ' + Math.round(oy) + 'px at ' + Math.round(cx) + 'px ' + Math.round(cy) + 'px, transparent 0, transparent ' + inner.toFixed(1) + '%, #000 100%)';
+  var el = focusHazeEl;
+  el.style.webkitMaskImage = mask;
+  el.style.maskImage = mask;
+}
+
+function paintFocusMask() {
+  if (!map) return;
+  if (!mapFocus) {
+    if (!focusHazeEl) return;
+    var fading = focusHazeEl;
+    fading.classList.remove('is-on');
+    clearTimeout(focusHazeTimer);
+    var drop = function () {
+      if (mapFocus || !fading.parentNode) return;
+      fading.parentNode.removeChild(fading);
+      if (focusHazeEl === fading) focusHazeEl = null;
+    };
+    if (prefersReducedMotion()) drop();
+    else focusHazeTimer = setTimeout(drop, 260);
+    return;
+  }
+  var fresh = !focusHazeEl || !focusHazeEl.classList.contains('is-on');
+  var el = ensureFocusHaze();
+  clearTimeout(focusHazeTimer);
+  positionFocusHaze();
+  if (!fresh) return;
+  el.classList.remove('is-on');
+  if (prefersReducedMotion()) {
+    el.classList.add('is-on');
+    return;
+  }
+  requestAnimationFrame(function () {
+    requestAnimationFrame(function () {
+      if (focusHazeEl === el && mapFocus) el.classList.add('is-on');
+    });
+  });
 }
 
 function syncFocusButton() {
