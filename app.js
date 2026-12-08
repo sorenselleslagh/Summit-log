@@ -691,7 +691,11 @@ function enterExploreMap() {
   if (window.SummitDiscover && SummitDiscover.place) SummitDiscover.place();
   if (window.SummitRanges) {
     if (SummitRanges.warm) SummitRanges.warm();
-    SummitRanges.ensureDisplay(function () { if (map) updateMapMarkers(); });
+    SummitRanges.ensureDisplay(function (peaks) {
+      (peaks || []).forEach(rememberPeakKeys);
+      indexPeakRanks(peaks);
+      if (map) updateMapMarkers();
+    });
   }
   setTimeout(function () {
     sizeExploreMap();
@@ -2375,9 +2379,13 @@ function initMap() {
         showMapStatus('Location is unavailable on this device.');
       });
       map.on('zoomend moveend', function () { updateMapMarkers(); });
-      map.on('click', function () {
+      map.on('click', function (event) {
         if (suppressMapClick) {
           suppressMapClick = false;
+          return;
+        }
+        if (mapFocus && event.latlng && !focusContains(event.latlng.lat, event.latlng.lng)) {
+          clearMapFocus();
           return;
         }
         if (sheetMode === 'peak' || mapSheetOpen()) requestCloseSheet();
@@ -2480,6 +2488,43 @@ function mapPeakPool() {
   return mapPeakPoolCache;
 }
 
+var rankByWiki = {};
+var rankByNorm = {};
+var mapFocus = null;
+var focusMask = null;
+
+function indexPeakRanks(peaks) {
+  (peaks || []).forEach(function (peak) {
+    if (!peak) return;
+    if (peak.wikidata) rankByWiki[peak.wikidata] = peak;
+    var norm = peak._norm || Col.normName(peak.name || '');
+    if (norm) rankByNorm[norm] = peak;
+  });
+}
+
+function rankOf(peak) {
+  if (!peak) return 'secondary';
+  if (peak.rank) return peak.rank;
+  var known = (peak.wikidata && rankByWiki[peak.wikidata]) || (peak._norm && rankByNorm[peak._norm]);
+  if (known && known.rank) return known.rank;
+  if ((peak.elevation || 0) < 3000) return 'low';
+  return 'secondary';
+}
+
+function focusContains(lat, lng) {
+  if (!mapFocus || !Number.isFinite(lat) || !Number.isFinite(lng)) return false;
+  return lat <= mapFocus.north && lat >= mapFocus.south && lng <= mapFocus.east && lng >= mapFocus.west;
+}
+
+function showAtZoom(rank, zoom, personal, zone) {
+  if (personal) return true;
+  if (zone === 'inside') return true;
+  if (zone === 'outside') return rank === 'major';
+  if (rank === 'ridge' || rank === 'low') return zoom >= 12;
+  if (rank === 'secondary') return zoom >= 10;
+  return true;
+}
+
 function mapFeatures() {
   var list = [];
   var active = activeCollectionRecord();
@@ -2522,7 +2567,10 @@ function mapFeatures() {
       var planned = peakPlanned(peak.name);
       var done = peakDone(peak);
       if (!passesPersonal(planned, done)) return;
-      list.push({ type: 'peak', name: peak.name, lat: peak.lat, lng: peak.lng, peak: peak, planned: planned, done: done });
+      var rank = rankOf(peak);
+      var zone = mapFocus ? (focusContains(peak.lat, peak.lng) ? 'inside' : 'outside') : '';
+      if (!showAtZoom(rank, map ? map.getZoom() : 6, planned || done, zone)) return;
+      list.push({ type: 'peak', name: peak.name, lat: peak.lat, lng: peak.lng, peak: peak, planned: planned, done: done, rank: rank, zone: zone });
     });
     return list.filter(function (feature) { return Number.isFinite(feature.lat) && Number.isFinite(feature.lng); });
   }
@@ -2548,13 +2596,17 @@ function mapFeatures() {
       var planned = peakPlanned(peak.name);
       var done = peakDone(peak);
       if (!passesPersonal(planned, done)) return;
+      var rank = rankOf(peak);
+      var zone = mapFocus ? (focusContains(peak.lat, peak.lng) ? 'inside' : 'outside') : '';
+      if (!showAtZoom(rank, map ? map.getZoom() : 6, planned || done, zone)) return;
       if (peak.wikidata) seenPeak[peak.wikidata] = true;
       seenPeak[peak._norm] = true;
-      list.push({ type: 'peak', name: peak.name, lat: peak.lat, lng: peak.lng, peak: peak, planned: planned, done: done });
+      list.push({ type: 'peak', name: peak.name, lat: peak.lat, lng: peak.lng, peak: peak, planned: planned, done: done, rank: rank, zone: zone });
     });
     if (window.SummitRanges) {
       if (!SummitRanges.ready()) SummitRanges.ensureDisplay(function (peaks) {
         (peaks || []).forEach(rememberPeakKeys);
+        indexPeakRanks(peaks);
         updateMapMarkers();
       });
       else SummitRanges.peaks().forEach(function (peak) {
@@ -2566,7 +2618,10 @@ function mapFeatures() {
         var extraPlanned = peakPlanned(peak.name);
         var extraDone = peakDone(peak);
         if (!passesPersonal(extraPlanned, extraDone)) return;
-        list.push({ type: 'peak', name: peak.name, lat: peak.lat, lng: peak.lng, peak: peak, planned: extraPlanned, done: extraDone, extra: true });
+        var extraRank = rankOf(peak);
+        var extraZone = mapFocus ? (focusContains(peak.lat, peak.lng) ? 'inside' : 'outside') : '';
+        if (!showAtZoom(extraRank, map ? map.getZoom() : 6, extraPlanned || extraDone, extraZone)) return;
+        list.push({ type: 'peak', name: peak.name, lat: peak.lat, lng: peak.lng, peak: peak, planned: extraPlanned, done: extraDone, extra: true, rank: extraRank, zone: extraZone });
       });
     }
   }
@@ -2701,71 +2756,85 @@ function featureKey(feature) {
   return feature.type + ':' + feature.name;
 }
 
+function markerLabel(name) {
+  var text = String(name || '').split('/')[0].trim();
+  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+function declutterPeaks(features, zoom) {
+  var peaks = [];
+  var rest = [];
+  features.forEach(function (feature) {
+    if (feature.type === 'peak') peaks.push(feature);
+    else rest.push(feature);
+  });
+  var lat = map ? map.getCenter().lat : 46;
+  var metres = 156543.03 * Math.cos(lat * Math.PI / 180) / Math.pow(2, zoom || 6);
+  var cellPx = zoom < 7 ? 28 : zoom < 10 ? 34 : 42;
+  var cell = (metres * cellPx) / 111320;
+  if (!(cell > 0)) return features;
+  var kept = {};
+  var personal = [];
+  function score(feature) {
+    var rank = feature.rank === 'major' ? 3 : feature.rank === 'secondary' ? 2 : feature.rank === 'ridge' ? 1 : 0;
+    var prom = (feature.peak && feature.peak.prominence) || 0;
+    var ele = (feature.peak && feature.peak.elevation) || 0;
+    var wiki = feature.peak && feature.peak.wikidata ? 1 : 0;
+    return rank * 1e9 + prom * 1000 + ele + wiki;
+  }
+  peaks.forEach(function (feature) {
+    if (feature.planned || feature.done) {
+      personal.push(feature);
+      return;
+    }
+    var key = Math.floor(feature.lat / cell) + ':' + Math.floor(feature.lng / cell);
+    var prev = kept[key];
+    if (!prev || score(feature) > score(prev)) kept[key] = feature;
+  });
+  var winners = personal.slice();
+  Object.keys(kept).forEach(function (key) { winners.push(kept[key]); });
+  return winners.concat(rest);
+}
+
+function peakMarker(feature, zoom) {
+  var rank = feature.rank || 'secondary';
+  var labelOn = (rank === 'major' && zoom >= 6) || zoom >= 13;
+  var label = labelOn ? '<span class="pin-label">' + markerLabel(feature.name) + '</span>' : '';
+  var state = markerClass(feature);
+  if (rank === 'major') {
+    var face = photoFace(feature);
+    if (face.indexOf('background-image') >= 0) {
+      return { className: 'photo-pin' + state, html: face + label, iconSize: [44, 44], iconAnchor: [22, 22] };
+    }
+    return { className: 'marker-major' + state, html: '<span class="pin-major"><i></i></span>' + label, iconSize: [22, 22], iconAnchor: [11, 11] };
+  }
+  if (rank === 'ridge') {
+    return { className: 'marker-ridge' + state, html: '<span class="pin-ridge"></span>' + label, iconSize: [14, 14], iconAnchor: [7, 7] };
+  }
+  return { className: 'marker-sec' + state, html: '<span class="pin-sec"></span>' + label, iconSize: [12, 12], iconAnchor: [6, 6] };
+}
+
 function markerSpecs() {
   var features = mapFeatures();
-  var visible = featuresInView(features);
+  var visible = declutterPeaks(featuresInView(features), map ? map.getZoom() : 6);
   var peakCount = visible.filter(function (feature) { return feature.type !== 'trek'; }).length;
   var trailCount = visible.filter(function (feature) { return feature.type === 'trek'; }).length;
   if (mapFilter === 'treks') updateMapSummary(trailCount, 'trails');
   else updateMapSummary(peakCount, 'peaks');
   var zoom = map.getZoom();
-  var source = zoom <= 8 ? (visible.length ? visible : features) : visible;
   var specs = [];
-  var extraCount = source.filter(function (feature) { return feature.extra; }).length;
-  if (zoom <= 8 || (zoom < 11 && extraCount > 220)) {
-    var cell = zoom <= 5 ? 1.4 : zoom <= 6 ? 0.7 : zoom <= 7 ? 0.35 : zoom <= 9 ? 0.12 : 0.06;
-    var groups = {};
-    source.forEach(function (feature) {
-      var bucket = Math.floor(feature.lat / cell) + ':' + Math.floor(feature.lng / cell);
-      if (!groups[bucket]) groups[bucket] = [];
-      groups[bucket].push(feature);
-    });
-    Object.keys(groups).forEach(function (bucket) {
-      var group = groups[bucket];
-      var lat = 0;
-      var lng = 0;
-      group.forEach(function (feature) { lat += feature.lat; lng += feature.lng; });
-      lat /= group.length;
-      lng /= group.length;
-      if (group.length === 1) {
-        specs.push(dotSpec(group[0], lat, lng, 'dot:' + featureKey(group[0])));
-        return;
-      }
-      var clusterPeaks = group.filter(function (feature) { return feature.type !== 'trek'; });
-      var clusterDone = clusterPeaks.length > 0 && clusterPeaks.every(function (feature) { return feature.done; });
-      specs.push({
-        key: 'cluster:' + bucket + ':' + group.length,
-        lat: lat,
-        lng: lng,
-        icon: L.divIcon({
-          className: 'pin-cluster' + (clusterDone ? ' is-done' : ''),
-          html: '<span>' + group.length + '</span>',
-          iconSize: [36, 36],
-          iconAnchor: [18, 18]
-        }),
-        onClick: function () {
-          var bounds = L.latLngBounds(group.map(function (feature) { return [feature.lat, feature.lng]; }));
-          map.fitBounds(bounds.pad(0.4), { maxZoom: zoom + 3 });
-        }
-      });
-    });
-    return specs;
-  }
-  source.forEach(function (feature) {
-    if (feature.extra || zoom < 9 || feature.type === 'osm') {
+  visible.forEach(function (feature) {
+    if (feature.type !== 'peak') {
       specs.push(dotSpec(feature, feature.lat, feature.lng, 'dot:' + featureKey(feature)));
       return;
     }
+    var drawn = peakMarker(feature, zoom);
     specs.push({
-      key: 'photo:' + featureKey(feature),
+      key: feature.rank + ':' + featureKey(feature),
       lat: feature.lat,
       lng: feature.lng,
-      icon: L.divIcon({
-        className: 'photo-pin' + markerClass(feature),
-        html: photoFace(feature),
-        iconSize: [44, 44],
-        iconAnchor: [22, 22]
-      }),
+      tooltip: feature.rank === 'major' ? '' : (feature.name || ''),
+      icon: L.divIcon(drawn),
       onClick: function () { openFeature(feature); }
     });
   });
@@ -2808,8 +2877,104 @@ function updateMapMarkers() {
     paintMapMarkers();
   });
 }
+function paintFocusChip() {
+  var chip = document.getElementById('map-focus-chip');
+  var name = document.getElementById('map-focus-name');
+  if (!chip) return;
+  chip.classList.toggle('hidden', !mapFocus);
+  if (name) name.textContent = mapFocus ? mapFocus.name : '';
+}
+
+function paintFocusMask() {
+  if (focusMask && map) {
+    map.removeLayer(focusMask);
+    focusMask = null;
+  }
+  if (!map || !mapFocus) return;
+  var south = mapFocus.south;
+  var north = mapFocus.north;
+  var west = mapFocus.west;
+  var east = mapFocus.east;
+  var style = { stroke: false, fillColor: '#1c1915', fillOpacity: 0.42, interactive: false };
+  focusMask = L.layerGroup([
+    L.polygon([[-85, -200], [south, -200], [south, 200], [-85, 200]], style),
+    L.polygon([[north, -200], [85, -200], [85, 200], [north, 200]], style),
+    L.polygon([[south, -200], [north, -200], [north, west], [south, west]], style),
+    L.polygon([[south, east], [north, east], [north, 200], [south, 200]], style)
+  ]).addTo(map);
+}
+
+function syncFocusButton() {
+  var button = document.getElementById('map-focus-here');
+  if (!button || !map) return;
+  button.classList.toggle('hidden', !!mapFocus || map.getZoom() < 11);
+}
+
+function setMapFocus(spec) {
+  if (!spec) {
+    clearMapFocus();
+    return;
+  }
+  if (spec.points && spec.points.length) {
+    var south = 90;
+    var north = -90;
+    var west = 180;
+    var east = -180;
+    spec.points.forEach(function (point) {
+      south = Math.min(south, point[0]);
+      north = Math.max(north, point[0]);
+      west = Math.min(west, point[1]);
+      east = Math.max(east, point[1]);
+    });
+    var pad = 0.06;
+    mapFocus = { name: spec.name || 'This area', south: south - pad, north: north + pad, west: west - pad, east: east + pad };
+  } else {
+    var radius = spec.radiusKm || 8;
+    var lat = spec.lat;
+    var lng = spec.lng;
+    var dLat = radius / 111;
+    var dLng = radius / (111 * Math.max(0.2, Math.cos(lat * Math.PI / 180)));
+    mapFocus = { name: spec.name || 'This area', south: lat - dLat, north: lat + dLat, west: lng - dLng, east: lng + dLng };
+  }
+  paintFocusChip();
+  paintFocusMask();
+  syncFocusButton();
+  updateMapMarkers();
+  if (typeof renderMapSuggestions === 'function') renderMapSuggestions();
+}
+
+function clearMapFocus() {
+  mapFocus = null;
+  paintFocusChip();
+  paintFocusMask();
+  syncFocusButton();
+  updateMapMarkers();
+  if (typeof renderMapSuggestions === 'function') renderMapSuggestions();
+}
+
+function focusHere() {
+  if (!map) return;
+  var center = map.getCenter();
+  var name = 'This area';
+  var nearest = null;
+  if (window.SummitRanges && SummitRanges.peaks) {
+    SummitRanges.peaks().forEach(function (peak) {
+      if (peak.rank !== 'major') return;
+      var gap = Math.abs(peak.lat - center.lat) + Math.abs(peak.lng - center.lng);
+      if (!nearest || gap < nearest.gap) nearest = { gap: gap, name: peak.subrange || peak.name };
+    });
+  }
+  if (nearest && nearest.gap < 0.8) name = String(nearest.name || '').split('/')[0].trim();
+  setMapFocus({ name: name, lat: center.lat, lng: center.lng, radiusKm: map.getZoom() >= 13 ? 5 : 9 });
+}
+
+window.setMapFocus = setMapFocus;
+window.clearMapFocus = clearMapFocus;
+window.focusContains = focusContains;
+
 function paintMapMarkers() {
   if (!map) return;
+  syncFocusButton();
   var animate = mapQuery !== appliedQuery || mapFilter !== appliedFilter;
   appliedQuery = mapQuery;
   appliedFilter = mapFilter;
@@ -2823,6 +2988,7 @@ function paintMapMarkers() {
     var existing = liveMarkers[spec.key];
     if (existing) {
       existing.setLatLng([spec.lat, spec.lng]);
+      if (existing.setIcon && spec.icon) existing.setIcon(spec.icon);
       syncMarkerState(existing, spec.icon && spec.icon.options && spec.icon.options.className);
       return;
     }
@@ -3697,6 +3863,8 @@ document.getElementById('load-peaks-btn').addEventListener('click', loadPeaksInV
 bindMapHandle();
 bindSheetDismiss();
 bindExploreSheet();
+document.getElementById('map-focus-chip').addEventListener('click', function () { clearMapFocus(); });
+document.getElementById('map-focus-here').addEventListener('click', function () { focusHere(); });
 document.getElementById('map-locate').addEventListener('click', function () {
   if (map) map.locate({ setView: true, maxZoom: 12 });
 });
@@ -6217,6 +6385,11 @@ function paintMapSuggestions(raw) {
   var list = document.getElementById('map-suggestions');
   if (!input || !list) return;
   raw = raw || [];
+  if (mapFocus) {
+    raw.forEach(function (hit) {
+      if (hit && focusContains(hit.lat, hit.lng)) hit.score = (hit.score || 0) + 10000;
+    });
+  }
   var activity = window.SummitLayers ? SummitLayers.activity() : 'mountaineering';
   var rows = window.SummitRanges ? SummitRanges.group(raw, activity, mapQuery) : raw.map(function (hit) { return { kind: 'hit', hit: hit }; });
   mapHits = [];

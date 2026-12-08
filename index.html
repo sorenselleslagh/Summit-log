@@ -404,6 +404,7 @@
               </div>
             </div>
             <div class="map-pills">
+              <button type="button" class="map-chip map-focus-chip hidden" id="map-focus-chip">Focus: <span id="map-focus-name"></span> <span aria-hidden="true">✕</span></button>
               <button type="button" class="map-chip map-filter-btn" id="map-filter-btn" aria-expanded="false" aria-controls="map-filter-menu">Filter</button>
               <div id="map-filter-menu" class="map-filter-menu hidden">
                 <p class="field-label" id="grade-scale-label">Font grades</p>
@@ -414,17 +415,24 @@
                 <button type="button" class="secondary" id="grade-reset">Reset grades</button>
                 <label class="check-row"><input type="checkbox" id="filter-planned"> <span>Planned</span></label>
                 <label class="check-row"><input type="checkbox" id="filter-done"> <span>Completed</span></label>
+                <div class="peak-legend" aria-label="Peak markers">
+                  <p class="field-label">On the map</p>
+                  <p><span class="pin-major legend-swatch"><i></i></span> Major summit</p>
+                  <p><span class="pin-ridge legend-swatch"></span> Ridge objective</p>
+                  <p><span class="pin-sec legend-swatch"></span> Other 3000 m summit</p>
+                </div>
               </div>
             </div>
             <p id="map-summary" class="map-summary" role="status"></p>
           </div>
           <div class="map-fabs" id="map-fabs">
+            <button type="button" id="map-focus-here" class="map-focus-here hidden">Focus</button>
             <button type="button" id="map-locate" aria-label="Locate me">
               <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
             </button>
           </div>
           <p id="map-status" class="map-status hidden" role="status"></p>
-          <p class="map-credits">© OpenStreetMap contributors (ODbL) · Boolder (CC BY 4.0) · Camptocamp (CC BY-SA) · Esri</p>
+          <p class="map-credits">© OpenStreetMap contributors (ODbL) · Prominence: Wikidata P2660 (CC0) · Boolder (CC BY 4.0) · Camptocamp (CC BY-SA) · Esri</p>
           <button type="button" id="discover-bubble" class="discover-bubble needs-hint" aria-label="Discover">
             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M12 4.5v2.2M12 17.3v2.2M4.5 12h2.2M17.3 12h2.2M7.2 7.2l1.5 1.5M15.3 15.3l1.5 1.5M16.8 7.2l-1.5 1.5M8.7 15.3l-1.5 1.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
           </button>

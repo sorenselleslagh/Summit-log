@@ -189,6 +189,8 @@ def peak_from(element, ring):
         'lng': round(lng, 5),
         'aliases': aliases_of(tags, name),
         'wikidata': tags.get('wikidata') or '',
+        'prominence': elevation(tags.get('prominence')),
+        'prominenceSource': 'osm' if elevation(tags.get('prominence')) is not None else '',
         'subrange': '',
         'countries': [],
         'routes': [],
@@ -479,7 +481,16 @@ def write_outputs(range_id, range_name, peaks, matched, route_count):
                 'wikidata': peak['wikidata'],
                 'osm': peak['osm'],
                 'routes': peak['routes'],
+                'prominence': peak.get('prominence'),
+                'prominenceSource': peak.get('prominenceSource') or '',
             })
+    import importlib.util
+    spec = importlib.util.spec_from_file_location(
+        'classify_peaks', os.path.join(ROOT, 'scripts/classify_peaks.py'))
+    classifier = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(classifier)
+    prom_path = os.path.join(out_dir, 'prominence.json')
+    classifier.annotate(display, classifier.load_wikidata(prom_path))
     licence = 'Peaks: OpenStreetMap contributors, ODbL. Routes: Camptocamp contributors, CC BY-SA. Empty route lists mean no confident match.'
     with open(os.path.join(out_dir, 'search.json'), 'w') as handle:
         json.dump({

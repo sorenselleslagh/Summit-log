@@ -963,6 +963,87 @@ html.map-cover .map-fabs button {
   box-shadow: 0 0 0 2px #fff;
 }
 
+.marker-major, .marker-ridge, .marker-sec { background: transparent; border: none; }
+
+.pin-major {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  background: #243028;
+  box-shadow: 0 0 0 2px #fff, 0 6px 14px rgba(28, 25, 21, 0.22);
+}
+.pin-major i {
+  width: 0;
+  height: 0;
+  border-left: 4px solid transparent;
+  border-right: 4px solid transparent;
+  border-bottom: 7px solid #f4efe6;
+}
+.pin-ridge {
+  display: block;
+  width: 8px;
+  height: 8px;
+  margin: 3px;
+  border: 1.5px solid #243028;
+  background: rgba(255, 252, 248, 0.95);
+  transform: rotate(45deg);
+  box-shadow: 0 0 0 1px #fff;
+}
+.pin-sec {
+  display: block;
+  width: 7px;
+  height: 7px;
+  margin: 2px;
+  border-radius: 999px;
+  background: #8a8175;
+  box-shadow: 0 0 0 1.5px #fff;
+}
+.pin-label {
+  position: absolute;
+  left: 50%;
+  top: 100%;
+  transform: translateX(-50%);
+  margin-top: 1px;
+  font-family: Inter, system-ui, sans-serif;
+  font-size: 10px;
+  font-weight: 650;
+  color: #1c1915;
+  white-space: nowrap;
+  text-shadow: 0 0 3px #fff, 0 0 3px #fff, 0 1px 0 #fff;
+  pointer-events: none;
+}
+.marker-major.is-done .pin-major,
+.marker-ridge.is-done .pin-ridge,
+.marker-sec.is-done .pin-sec { box-shadow: 0 0 0 2px #1f6b45; }
+.marker-major.is-planned .pin-major,
+.marker-ridge.is-planned .pin-ridge,
+.marker-sec.is-planned .pin-sec { box-shadow: 0 0 0 2px #c4841d; }
+
+.map-focus-chip { max-width: 46vw; }
+.map-focus-here {
+  width: auto;
+  min-width: 64px;
+  padding: 0 0.7rem;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 650;
+}
+.peak-legend { margin-top: 0.7rem; }
+.peak-legend p {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin: 0.28rem 0;
+  font-size: 0.82rem;
+}
+.legend-swatch { position: relative; flex: none; }
+.legend-swatch.pin-major { width: 16px; height: 16px; }
+.legend-swatch.pin-ridge { width: 8px; height: 8px; margin: 0 4px; }
+.legend-swatch.pin-sec { width: 8px; height: 8px; margin: 0 4px; }
+
 .pin-dot.is-done span { box-shadow: 0 0 0 2px #1f6b45; }
 
 .pin-cluster span {
