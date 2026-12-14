@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
-  <meta name="theme-color" content="#0b1120">
+  <meta name="theme-color" content="#0B0B0C">
   <meta name="application-name" content="SummitLog">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
@@ -11,12 +11,22 @@
   <meta name="apple-mobile-web-app-title" content="SummitLog">
   <title>SummitLog — Mountain & Climbing Log</title>
   <script>
-    /* First paint only. storage.js owns writes to this key. */
+    /* First paint only. storage.js owns writes to this key.
+       A cached session keeps the splash until boot. Everyone else paints
+       intro or sign-in immediately so the shell is not stuck on the splash. */
     try {
-      document.documentElement.classList.add('boot-hold');
-      document.documentElement.classList.add(
-        localStorage.getItem('summitlog_intro_seen') === '1' ? 'boot-app' : 'show-intro'
-      );
+      var seen = localStorage.getItem('summitlog_intro_seen') === '1';
+      var cached = !!localStorage.getItem('summitlog-auth');
+      var hash = '';
+      try { hash = location.hash || ''; } catch (err) { hash = ''; }
+      var pending = /access_token|type=recovery|type=magiclink|type=signup/.test(hash);
+      if (cached || pending) {
+        document.documentElement.classList.add('boot-hold', 'boot-app');
+      } else if (seen) {
+        document.documentElement.classList.add('show-login');
+      } else {
+        document.documentElement.classList.add('show-intro');
+      }
     } catch (err) {
       document.documentElement.classList.add('show-intro');
     }
@@ -25,6 +35,7 @@
   <link rel="icon" href="favicon.ico" sizes="32x32">
   <link rel="icon" href="icons/icon-192.png" type="image/png" sizes="192x192">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="preload" href="vendor/fonts/inter-tight-latin-700.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="vendor/leaflet/leaflet.css" />
   <link rel="stylesheet" href="vendor/fonts.css">
   <link rel="stylesheet" href="style.css">
@@ -308,13 +319,14 @@
       <!-- Plan is home: ideas, research, partners, then mark as done. -->
       <section id="plan" class="tab">
         <div id="plan-home">
+          <p class="screen-kicker">Next out</p>
           <h2>Plan</h2>
           <p class="muted plan-lead">Save an idea, then add a route, a timeframe, or a date when you know them.</p>
           <button class="primary plan-add" id="add-planned-btn" type="button">+ Add an objective</button>
           <div class="chips" id="plan-stages" role="group" aria-label="Filter by stage">
-            <button class="chip" type="button" data-stage="idea" aria-pressed="false">Idea</button>
-            <button class="chip" type="button" data-stage="objective" aria-pressed="false">Objective</button>
-            <button class="chip" type="button" data-stage="scheduled" aria-pressed="false">Scheduled</button>
+            <button class="chip" type="button" data-stage="idea" aria-pressed="false">Idea<sup class="chip-count"></sup></button>
+            <button class="chip" type="button" data-stage="objective" aria-pressed="false">Objective<sup class="chip-count"></sup></button>
+            <button class="chip" type="button" data-stage="scheduled" aria-pressed="false">Scheduled<sup class="chip-count"></sup></button>
           </div>
           <div id="plan-list" class="list-block"></div>
         </div>
@@ -350,7 +362,8 @@
 
       <section id="partners" class="tab hidden">
         <div id="partner-find" class="partner-find">
-          <h2>Find partners</h2>
+          <p class="screen-kicker">Find partners</p>
+          <h2 class="screen-title">partners</h2>
           <label class="field-label" for="objective-query">What's your objective?</label>
           <div class="objective-search">
             <input type="search" id="objective-query" placeholder="Peak, route, or trek" maxlength="80" autocomplete="off" enterkeyhint="search" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="objective-suggestions" aria-label="What's your objective?">
@@ -433,6 +446,10 @@
             </button>
           </div>
           <p id="map-status" class="map-status hidden" role="status"></p>
+          <div class="explore-mark">
+            <p class="screen-kicker">The map</p>
+            <h2 class="screen-title">explore</h2>
+          </div>
           <p class="map-credits">© OpenStreetMap contributors (ODbL) · Prominence: Wikidata P2660 (CC0) · Boolder (CC BY 4.0) · Camptocamp (CC BY-SA) · Esri</p>
           <button type="button" id="discover-bubble" class="discover-bubble needs-hint" aria-label="Discover">
             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M12 4.5v2.2M12 17.3v2.2M4.5 12h2.2M17.3 12h2.2M7.2 7.2l1.5 1.5M15.3 15.3l1.5 1.5M16.8 7.2l-1.5 1.5M8.7 15.3l-1.5 1.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
@@ -451,7 +468,12 @@
           </div>
           <div id="explore-sheet" class="explore-sheet is-peek">
             <button class="sheet-grab" id="explore-grab" type="button" aria-label="Drag the collections sheet"></button>
-            <div id="explore-sheet-head"><p class="sheet-kicker">Discover nearby</p></div>
+            <div id="explore-sheet-head">
+              <div class="screen-head">
+                <p class="screen-kicker">The map</p>
+                <h2 class="screen-title">explore</h2>
+              </div>
+            </div>
             <div id="explore-sheet-body"></div>
             <div id="peak-detail" class="hidden"></div>
           </div>
@@ -475,7 +497,8 @@
 
       <section id="logbook" class="tab hidden">
         <div id="logbook-home">
-          <h2>My logbook</h2>
+          <p class="screen-kicker">The days</p>
+          <h2>logbook</h2>
           <p class="muted plan-lead">The same adventures you planned, newest first.</p>
           <div class="segments" id="logbook-views" role="tablist" aria-label="Logbook view">
             <button class="active" type="button" data-view="timeline" aria-selected="true">Timeline</button>
@@ -487,9 +510,9 @@
           <div class="mine-tools">
             <input type="search" id="logbook-search" placeholder="Search your logbook" maxlength="80" aria-label="Search your logbook" autocomplete="off">
             <div class="chips" role="group" aria-label="Filter by activity">
-              <button class="chip" type="button" data-kind="mountaineering" aria-pressed="false">Mountaineering</button>
-              <button class="chip" type="button" data-kind="rock" aria-pressed="false">Rock</button>
-              <button class="chip" type="button" data-kind="hiking" aria-pressed="false">Hiking</button>
+              <button class="chip" type="button" data-kind="mountaineering" aria-pressed="false">Mountaineering<sup class="chip-count"></sup></button>
+              <button class="chip" type="button" data-kind="rock" aria-pressed="false">Rock<sup class="chip-count"></sup></button>
+              <button class="chip" type="button" data-kind="hiking" aria-pressed="false">Hiking<sup class="chip-count"></sup></button>
             </div>
           </div>
           <div id="logbook-list" class="list-block"></div>
@@ -619,7 +642,7 @@
     </nav>
   </div>
 
-  <script src="vendor/leaflet/leaflet.js"></script>
-  <script src="dist/summitlog.js"></script>
+  <script src="vendor/leaflet/leaflet.js" defer></script>
+  <script src="dist/summitlog.js" defer></script>
 </body>
 </html>

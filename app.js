@@ -1098,11 +1098,11 @@ function planThumb(item) {
   var peak = collectionPeakByName(item);
   var photo = peak ? photoRecord(peak) : null;
   if (!photo || !photo.thumb) {
-    return el('div', { class: 'plan-thumb peak-photo-empty', role: 'img', 'aria-label': 'Illustrated placeholder' });
+    return el('div', { class: 'plan-thumb peak-photo-empty tint-' + timelineTint(item), role: 'img', 'aria-label': 'Illustrated placeholder' });
   }
   var img = el('img', { class: 'plan-thumb', alt: '', loading: 'lazy', src: photo.thumb });
   img.addEventListener('error', function () {
-    img.replaceWith(el('div', { class: 'plan-thumb peak-photo-empty', role: 'img', 'aria-label': 'Illustrated placeholder' }));
+    img.replaceWith(el('div', { class: 'plan-thumb peak-photo-empty tint-' + timelineTint(item), role: 'img', 'aria-label': 'Illustrated placeholder' }));
   });
   return img;
 }
@@ -1369,6 +1369,36 @@ function renderPlanList() {
   planList.replaceChildren.apply(planList, plans.length
     ? plans.map(renderPlanCard)
     : [el('p', { class: 'muted', text: emptyPlan })]);
+  paintPlanChipCounts();
+}
+
+function paintChipCount(button, count) {
+  var sup = button.querySelector('sup');
+  if (!sup) return;
+  sup.textContent = count > 0 ? String(count) : '';
+}
+
+function paintPlanChipCounts() {
+  var plans = Lgc.plannedOrder(items);
+  document.querySelectorAll('#plan-stages .chip').forEach(function (chip) {
+    var stage = chip.getAttribute('data-stage');
+    var count = 0;
+    plans.forEach(function (item) {
+      if (Lgc.deriveStage(item) === stage) count += 1;
+    });
+    paintChipCount(chip, count);
+  });
+}
+
+function paintLogChipCounts(done) {
+  document.querySelectorAll('#logbook-timeline .chip').forEach(function (chip) {
+    var kind = chip.getAttribute('data-kind');
+    var count = 0;
+    done.forEach(function (item) {
+      if ((item.activityType || 'mountaineering') === kind) count += 1;
+    });
+    paintChipCount(chip, count);
+  });
 }
 
 function renderLogbook() {
@@ -1379,6 +1409,7 @@ function renderLogbook() {
   var search = document.getElementById('logbook-search');
   var narrowed = !!((search && search.value.trim()) || filtered);
   bookList.replaceChildren(done.length ? renderTimeline(done) : timelineEmpty(narrowed));
+  paintLogChipCounts(Lgc.doneOrder(items));
   if (done.length) paintLogPhotos(done);
   bindTimelinePin();
   observeTimelinePhotos();
@@ -4313,7 +4344,7 @@ function useRouteButton(peak) {
 }
 
 function sharePeakButton(peak) {
-  var button = el('button', { class: 'secondary', type: 'button', text: 'Share in chat' });
+  var button = el('button', { class: 'secondary', type: 'button', text: 'Share' });
   button.addEventListener('click', function () {
     if (!window.SummitChat || !SummitChat.openShare) return;
     var photo = photoRecord(peak);
@@ -4423,13 +4454,14 @@ function showPeakDetail(peak) {
   document.documentElement.classList.remove('map-sheet-tall');
   var level = Col.estimateLevel(doneItems(), collectionData.peaks, Store.getLevel());
   var plan = Col.suggestBuildUp(peak, collectionData.peaks, level);
-  var summited = el('button', { class: 'primary', type: 'button', text: Col.isSummited(peak, doneItems()) ? 'Summited' : 'Mark summited' });
+  var already = Col.isSummited(peak, doneItems());
+  var summited = el('button', { class: already ? 'primary is-logged' : 'primary', type: 'button', text: already ? 'Logged' : '+ Log it' });
   summited.addEventListener('click', function () {
     if (Col.isSummited(peak, doneItems())) clearSummited(peak);
     else markSummited(peak);
     showPeakDetail(peak);
   });
-  var backlogBtn = el('button', { class: 'primary', type: 'button', text: alreadyPlanned(peak.name) ? 'In your plan' : 'Add to plan' });
+  var backlogBtn = el('button', { class: 'primary', type: 'button', text: alreadyPlanned(peak.name) ? 'In your plan' : 'Plan it' });
   backlogBtn.addEventListener('click', function () {
     if (alreadyPlanned(peak.name)) {
       showToast(peak.name + ' is already in your plan', [{ label: 'View plan', run: function () { openPlanByName(peak.name); } }]);
@@ -5332,7 +5364,7 @@ function sharePreviewNode(item) {
 
 function planDetailNode(item) {
   var peak = collectionPeakByName(item);
-  var back = el('button', { class: 'secondary', type: 'button', text: 'Back' });
+  var back = el('button', { class: 'detail-back', type: 'button', 'aria-label': 'Back', text: '‹' });
   back.addEventListener('click', showPlanHome);
   var stage = el('select', { id: 'plan-stage', 'aria-label': 'Stage' });
   [['idea', 'Idea'], ['objective', 'Objective'], ['scheduled', 'Scheduled']].forEach(function (pair) {
@@ -5461,7 +5493,7 @@ function planDetailNode(item) {
     startPartnerFrom(item.id);
   });
   var partnerBlock = planPartnersNode(item, partners);
-  var done = el('button', { class: 'primary plan-done', type: 'button', text: 'Mark as done' });
+  var done = el('button', { class: 'primary plan-done', type: 'button', text: '+ Log it' });
   done.addEventListener('click', function () { openDonePrompt(item.id); });
   var removePlanButton = el('button', { class: 'danger plan-delete-page', type: 'button', text: 'Delete plan' });
   removePlanButton.addEventListener('click', function () { deletePlan(item.id); });
@@ -5600,7 +5632,7 @@ function showMemory(id) {
   document.getElementById('logbook-home').classList.add('hidden');
   var box = document.getElementById('logbook-detail');
   box.classList.remove('hidden');
-  var back = el('button', { class: 'secondary', type: 'button', text: 'Back' });
+  var back = el('button', { class: 'detail-back', type: 'button', 'aria-label': 'Back', text: '‹' });
   back.addEventListener('click', showLogbookHome);
   var photos = el('div', { class: 'memory-photos' });
   var file = el('input', { type: 'file', accept: 'image/*', multiple: 'multiple', 'aria-label': 'Add photos' });
@@ -5986,7 +6018,7 @@ function nextStepPeaks() {
 function snapHeights() {
   var frame = document.getElementById('map-frame');
   var height = frame ? frame.clientHeight : window.innerHeight;
-  var peek = 88;
+  var peek = 168;
   var full = Math.max(peek + 80, height - 132);
   var half = Math.round(height * 0.46);
   if (half > full - 28) half = Math.round((peek + full) / 2);
@@ -6152,7 +6184,10 @@ function renderExploreSheet() {
     body.replaceChildren.apply(body, nodes.length ? nodes : [el('p', { text: 'Nothing in this collection matches.' })]);
     return;
   }
-  head.replaceChildren(el('p', { class: 'sheet-kicker', text: 'Discover nearby' }));
+  head.replaceChildren(el('div', { class: 'screen-head' },
+    el('p', { class: 'screen-kicker', text: 'The map' }),
+    el('h2', { class: 'screen-title', text: 'explore' })
+  ));
   body.replaceChildren.apply(body, discoverRows());
 }
 
@@ -6409,12 +6444,12 @@ function renderPeakPage(peak) {
   var logged = Col.isSummited(peak, doneItems());
   var level = Col.estimateLevel(doneItems(), collectionData.peaks, Store.getLevel());
   var build = Col.suggestBuildUp(peak, collectionData.peaks, level);
-  var back = el('button', { class: 'secondary detail-back', type: 'button', text: 'Back' });
+  var back = el('button', { class: 'detail-back', type: 'button', 'aria-label': 'Back', text: '‹' });
   back.addEventListener('click', closePeakPage);
   var add = el('button', {
     class: 'primary',
     type: 'button',
-    text: planned ? 'In your plan' : logged ? 'Plan it again' : 'Add to plan'
+    text: planned ? 'In your plan' : logged ? 'Plan it again' : 'Plan it'
   });
   add.addEventListener('click', function () {
     if (alreadyPlanned(peak.name)) {
@@ -6467,9 +6502,9 @@ function renderTrekPage(place) {
   if (!page) return;
   peakPagePeak = null;
   var planned = alreadyPlanned(place.name);
-  var back = el('button', { class: 'secondary detail-back', type: 'button', text: 'Back' });
+  var back = el('button', { class: 'detail-back', type: 'button', 'aria-label': 'Back', text: '‹' });
   back.addEventListener('click', closePeakPage);
-  var add = el('button', { class: 'primary', type: 'button', text: planned ? 'In your plan' : 'Add to plan' });
+  var add = el('button', { class: 'primary', type: 'button', text: planned ? 'In your plan' : 'Plan it' });
   add.addEventListener('click', function () {
     if (alreadyPlanned(place.name)) {
       showToast(place.name + ' is already in your plan', [{ label: 'View plan', run: function () { openPlanByName(place.name); } }]);
@@ -7122,8 +7157,9 @@ function startSummitLog() {
     if (!authChosen) paintAuthMode('register');
   });
 }
-// Deferred scripts on a service-worker response can run after DOMContentLoaded
-// in WebKit, which left boot-hold on the splash forever. Start either way.
+// Deferred scripts, and a service-worker response in WebKit, can run after
+// DOMContentLoaded. That used to leave boot-hold on the splash forever.
+// Start on the event, or immediately when the document is already parsed.
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', startSummitLog);
 else startSummitLog();
 window.addEventListener('online', function () {
