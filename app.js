@@ -2588,6 +2588,7 @@ function initMap() {
       configureMarkerIcons();
       map = L.map('map-container', {
         zoomControl: false,
+        attributionControl: false,
         dragging: false,
         touchZoom: false,
         scrollWheelZoom: false,
@@ -7157,6 +7158,30 @@ function startSummitLog() {
     if (!authChosen) paintAuthMode('register');
   });
 }
+function bindMapCredit() {
+  var root = document.getElementById('map-credit');
+  var button = document.getElementById('map-credit-btn');
+  var panel = document.getElementById('map-credit-panel');
+  if (!root || !button || !panel || root.dataset.bound) return;
+  root.dataset.bound = '1';
+  function setOpen(open) {
+    button.setAttribute('aria-expanded', open ? 'true' : 'false');
+    panel.hidden = !open;
+  }
+  button.addEventListener('click', function (event) {
+    event.stopPropagation();
+    setOpen(panel.hidden);
+  });
+  document.addEventListener('pointerdown', function (event) {
+    if (panel.hidden || root.contains(event.target)) return;
+    setOpen(false);
+  });
+  document.addEventListener('keydown', function (event) {
+    if (event.key === 'Escape' && !panel.hidden) setOpen(false);
+  });
+}
+bindMapCredit();
+
 // Deferred scripts, and a service-worker response in WebKit, can run after
 // DOMContentLoaded. That used to leave boot-hold on the splash forever.
 // Start on the event, or immediately when the document is already parsed.
