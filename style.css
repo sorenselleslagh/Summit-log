@@ -2694,7 +2694,7 @@ html.explore-map .map-summary { display: none; }
 
 .map-credit {
   position: absolute;
-  z-index: 1490;
+  z-index: 1450;
   left: max(10px, env(safe-area-inset-left, 0px));
   bottom: calc(var(--dock-clear) + 6px);
 }
@@ -2754,6 +2754,12 @@ html.explore-map .map-summary { display: none; }
 .map-credit-btn:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
+}
+html:has(#discover-panel.is-open) .map-credit,
+html:has(#plan-quick:not(.hidden)) .map-credit,
+html:has(.peak-page:not(.hidden)) .map-credit {
+  visibility: hidden;
+  pointer-events: none;
 }
 
 .peak-sheet {
@@ -3210,8 +3216,31 @@ html.explore-map.explore-peak .discover-bubble { visibility: hidden; }
 }
 .discover-mic[hidden] { display: none; }
 .discover-mic svg { width: 20px; height: 20px; }
-.discover-quick-hint { margin: 0 0.85rem 0.45rem; color: #9A9AA0; font-size: 0.82rem; }
+.discover-quick-hint { margin: 0; color: #9A9AA0; font-size: 0.82rem; }
+#discover-quick-out > .discover-quick-hint { margin: 0 0.85rem 0.45rem; }
+.discover-choices .discover-draft-top { padding: 0 0.2rem 0 0.75rem; }
 .discover-choice-row { display: flex; flex-wrap: wrap; gap: 0.35rem; padding: 0 0.75rem 0.45rem; }
+.discover-choices { margin-bottom: 0.2rem; }
+.discover-draft-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.35rem;
+  min-height: 44px;
+}
+.discover-draft-x {
+  width: 44px;
+  height: 44px;
+  flex: 0 0 auto;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: #9A9AA0;
+  font-size: 1.45rem;
+  line-height: 1;
+}
+.discover-actions[hidden],
+#discover-show[hidden] { display: none; }
 .discover-choice {
   min-height: 44px;
   border: 1px solid rgba(255, 255, 255, 0.08);
@@ -3221,8 +3250,9 @@ html.explore-map.explore-peak .discover-bubble { visibility: hidden; }
   padding: 0.3rem 0.75rem;
 }
 .discover-draft {
+  position: relative;
   margin: 0 0.75rem 0.55rem;
-  padding: 0.75rem 0.8rem;
+  padding: 0.35rem 0.8rem 0.75rem;
   border-radius: 18px;
   background: #1E1E21;
   color: #fff;

@@ -34,7 +34,8 @@ var catalog = [
   { name: 'Mont Blanc du Tacul', kind: 'peak', elevation: 4248, region: 'Mont Blanc massif' },
   { name: 'Mont Blanc de Courmayeur', kind: 'peak', elevation: 4748, region: 'Mont Blanc massif' },
   { name: 'Gran Paradiso', kind: 'peak', elevation: 4061, region: 'Graian Alps' },
-  { name: 'Alta Via 1', kind: 'hike', region: 'Dolomites' }
+  { name: 'Alta Via 1', kind: 'hike', region: 'Dolomites' },
+  { name: 'Alta Via 2', kind: 'hike', region: 'Dolomites', distance: 185 }
 ];
 
 function run(text) {
@@ -49,8 +50,10 @@ assert.strictEqual(climb.prepared.date.iso, '2027-01-05');
 assert.strictEqual(climb.prepared.activity.id, 'mountaineering');
 
 var hike = run('hike the alta via 2 in july');
-assert.strictEqual(hike.mode, 'none');
+assert.strictEqual(hike.mode, 'draft');
+assert.strictEqual(hike.match.item.name, 'Alta Via 2');
 assert.strictEqual(hike.prepared.date.kind, 'month');
+assert.strictEqual(hike.prepared.date.label, 'July 2027');
 assert.strictEqual(hike.prepared.activity.id, 'hiking');
 
 var dutch = run('gran paradiso volgende zaterdag');

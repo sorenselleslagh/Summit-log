@@ -644,10 +644,28 @@
     if (quick) quick.hidden = step() !== 'intent';
     var out = byId('discover-quick-out');
     if (out && step() !== 'intent') out.replaceChildren();
+    var drafting = !!(out && out.querySelector('.discover-draft, .discover-choices'));
+    var actions = show && show.parentElement;
+    if (actions && actions.classList.contains('discover-actions')) actions.hidden = drafting;
     if (!show) return;
+    show.hidden = drafting;
     var summary = matchSummary();
     show.disabled = !summary.n;
     show.textContent = summary.n ? ('Show ' + summary.n + ' ' + summary.noun) : 'No matches, try changing an answer';
+  }
+
+  function dismissQuick() {
+    var out = byId('discover-quick-out');
+    var input = byId('discover-quick-input');
+    if (out) out.replaceChildren();
+    if (input) input.value = '';
+    paintChrome();
+  }
+
+  function dismissButton(label) {
+    var button = root.el('button', { class: 'discover-draft-x', type: 'button', text: '×', 'aria-label': label });
+    button.addEventListener('click', dismissQuick);
+    return button;
   }
 
   function viewerSignedIn() {
@@ -676,8 +694,9 @@
     (hikes && hikes.treks ? hikes.treks : []).forEach(function (trek) {
       var first = trek.lines && trek.lines[0] && trek.lines[0][0];
       add({
-        id: trek.id, name: trek.name, aliases: [], kind: 'hike',
-        lat: first ? first[1] : null, lng: first ? first[0] : null, region: 'Trek'
+        id: trek.id, name: trek.name, aliases: trek.aliases || [], kind: 'hike',
+        lat: first ? first[1] : null, lng: first ? first[0] : null,
+        region: trek.region || 'Trek', distance: trek.distance || null
       });
     });
     if (root.SummitLogLogic && SummitLogLogic.FAMOUS) {
@@ -734,11 +753,20 @@
       return;
     }
     if (outcome.mode === 'choices') {
-      host.replaceChildren(root.el('p', { class: 'discover-quick-hint', text: 'Which one do you mean?' }), root.el('div', { class: 'discover-choice-row' }, outcome.matches.map(function (row) {
-        var button = root.el('button', { class: 'discover-choice', type: 'button', text: row.item.name });
-        button.addEventListener('click', function () { renderDraft(prepared, row); });
-        return button;
-      })));
+      host.replaceChildren(
+        root.el('div', { class: 'discover-choices' },
+          root.el('div', { class: 'discover-draft-top' },
+            root.el('p', { class: 'discover-quick-hint', text: 'Which one do you mean?' }),
+            dismissButton('Dismiss')
+          ),
+          root.el('div', { class: 'discover-choice-row' }, outcome.matches.map(function (row) {
+            var button = root.el('button', { class: 'discover-choice', type: 'button', text: row.item.name });
+            button.addEventListener('click', function () { renderDraft(prepared, row); });
+            return button;
+          }))
+        )
+      );
+      paintChrome();
       return;
     }
     renderDraft(prepared, outcome.match);
@@ -751,6 +779,7 @@
     var activity = activityFor(prepared, item);
     var facts = [activity.label];
     if (item.elevation) facts.push(item.elevation + ' m');
+    if (item.distance) facts.push(item.distance + ' km');
     if (item.region) facts.push(item.region);
     if (prepared.date) facts.push(prepared.date.label);
     var add = root.el('button', {
@@ -767,17 +796,22 @@
         return;
       }
       if (typeof root.confirmPlan === 'function') root.confirmPlan(place, { extra: extra });
+      dismissQuick();
     });
     edit.addEventListener('click', function () {
       if (typeof root.openQuickPlan === 'function') root.openQuickPlan(place, extra);
     });
     host.replaceChildren(root.el('article', { class: 'discover-draft' },
-      root.el('p', { class: 'discover-draft-kicker', text: 'Draft' }),
+      root.el('div', { class: 'discover-draft-top' },
+        root.el('p', { class: 'discover-draft-kicker', text: 'Draft' }),
+        dismissButton('Dismiss draft')
+      ),
       root.el('h3', { text: item.name }),
       root.el('p', { text: facts.filter(Boolean).join(' · ') }),
       prepared.date ? null : root.el('p', { class: 'muted', text: 'Pick a date' }),
       root.el('div', { class: 'discover-draft-actions' }, add, edit)
     ));
+    paintChrome();
   }
 
   function runQuick(text) {
@@ -834,6 +868,12 @@
     form.addEventListener('submit', function (event) {
       event.preventDefault();
       runQuick(input.value);
+    });
+    input.addEventListener('input', function () {
+      if (input.value.trim()) return;
+      var out = byId('discover-quick-out');
+      if (out && out.childNodes.length) out.replaceChildren();
+      paintChrome();
     });
     var Speech = root.SpeechRecognition || root.webkitSpeechRecognition;
     if (!Speech || !mic) return;
