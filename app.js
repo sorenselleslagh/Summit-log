@@ -671,7 +671,28 @@ function showAlps() {
   });
 }
 
+function resetExploreFilter() {
+  mapFilter = 'all';
+  window.discoverPeakIds = null;
+  if (window.SummitLayers) {
+    SummitLayers.setActivity('all');
+    SummitLayers.setClimbKind('all');
+    SummitLayers.setGrade('', '');
+    SummitLayers.setPersonal({ planned: false, done: false });
+  }
+  ['grade-min', 'grade-max'].forEach(function (id) {
+    var select = document.getElementById(id);
+    if (select) select.value = '';
+  });
+  ['filter-planned', 'filter-done'].forEach(function (id) {
+    var box = document.getElementById(id);
+    if (box) box.checked = false;
+  });
+  if (typeof syncActivityPills === 'function') syncActivityPills();
+}
+
 function enterExploreMap() {
+  resetExploreFilter();
   document.documentElement.classList.toggle('explore-sheet-off', !exploreSheetOn());
   document.documentElement.classList.add('explore-map');
   initMap();
@@ -6805,13 +6826,7 @@ function openMapHit(hit) {
   var input = document.getElementById('map-query');
   if (input) input.value = '';
   mapQuery = '';
-  var layer = hit.type === 'problem' || hit.type === 'area' || hit.type === 'circuit' ? 'climbing' : hit.type === 'trek' || hit.type === 'hut' ? 'hiking' : 'mountaineering';
-  if (window.SummitLayers) {
-    SummitLayers.setActivity(layer);
-    if (layer === 'climbing') SummitLayers.setClimbKind('bouldering');
-    syncActivityPills();
-    SummitLayers.flyTo(hit.objective ? null : hit);
-  }
+  if (window.SummitLayers) SummitLayers.flyTo(hit.objective ? null : hit);
   if ((hit.type === 'peak' || hit.type === 'route') && !hit.objective && window.SummitRanges) {
     var ranged = SummitRanges.materialize(hit);
     if (ranged && ranged.name) {
@@ -7131,6 +7146,7 @@ if (navigator.serviceWorker) {
 function startSummitLog() {
   if (startSummitLog.started) return;
   startSummitLog.started = true;
+  if (Store && Store.clearStaleMapFilter) Store.clearStaleMapFilter();
   if (window.SummitAccount) SummitAccount.prepareScreen();
   bindAccountWatcher();
   if (!window.SummitAccount || !SummitAccount.configured()) {

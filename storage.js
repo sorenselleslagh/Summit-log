@@ -379,6 +379,29 @@
       return cleaned;
     }
 
+    function clearStaleMapFilter() {
+      var names = ['summitlog_map_filter', 'summitlog_activity', 'summitlog_filter', 'summitlog_discover_filter'];
+      function drop(store) {
+        if (!store) return;
+        var found = [];
+        var i;
+        try {
+          for (i = 0; i < store.length; i++) {
+            var key = store.key(i);
+            if (!key) continue;
+            names.forEach(function (name) {
+              if (key === name || key.indexOf(name + ':') === 0) found.push(key);
+            });
+          }
+        } catch (err) { /* a blocked store still boots */ }
+        found.forEach(function (key) {
+          try { store.removeItem(key); } catch (err) { /* ignore */ }
+        });
+      }
+      drop(storage);
+      try { drop(globalThis.sessionStorage); } catch (err) { /* no session store */ }
+    }
+
     function loadExperience() {
       try {
         var raw = storage.getItem(keyFor(EXPERIENCE_KEY));
@@ -500,6 +523,7 @@
       loadDiscover: loadDiscover,
       saveDiscover: saveDiscover,
       loadExperience: loadExperience,
+      clearStaleMapFilter: clearStaleMapFilter,
       saveExperience: saveExperience,
       discoverHintSeen: discoverHintSeen,
       dismissDiscoverHint: dismissDiscoverHint,

@@ -3,7 +3,7 @@
 (function (root) {
   'use strict';
 
-  var activity = 'mountaineering';
+  var activity = 'all';
   var climbKind = 'all';
   var gradeMin = '';
   var gradeMax = '';

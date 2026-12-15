@@ -119,7 +119,7 @@
     path = ['intent'];
     choice = { intent: '', region: '', style: '', areaId: 0, trekId: 0, day: '', experience: '', when: 0, near: false, nearNote: '', here: null };
     if (root.SummitLayers) {
-      SummitLayers.setActivity('mountaineering');
+      SummitLayers.setActivity('all');
       SummitLayers.setClimbKind('all');
       SummitLayers.setGrade('', '');
     }
@@ -127,10 +127,6 @@
     var max = byId('grade-max');
     if (min) min.value = '';
     if (max) max.value = '';
-    var chip = byId('search-chip');
-    var chipLabel = byId('search-chip-open');
-    if (chip) chip.hidden = false;
-    if (chipLabel) chipLabel.textContent = 'Mountaineering';
     if (typeof root.syncActivityPills === 'function') root.syncActivityPills();
     if (typeof root.setMapSearch === 'function') root.setMapSearch('', false);
     else {
