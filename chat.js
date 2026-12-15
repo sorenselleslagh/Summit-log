@@ -98,8 +98,10 @@
   }
 
   function publicAvatarUrl(path) {
+    if (!path) return '';
+    if (/^(https?:|data:|blob:)/.test(path)) return path;
     var client = db();
-    if (!client || !client.storage || !path) return '';
+    if (!client || !client.storage) return '';
     var got = client.storage.from('avatars').getPublicUrl(path);
     return (got && got.data && got.data.publicUrl) || '';
   }
@@ -226,45 +228,73 @@
     return slot;
   }
 
+  function paintLocalAvatar(node, label) {
+    if (node.getAttribute('data-avatar-local') === '1') return;
+    if (uid() === '') return;
+    var photos = root.SummitPhotos;
+    if (!photos || !photos.getAvatar) return;
+    node.setAttribute('data-avatar-local', '1');
+    photos.getAvatar().then(function (row) {
+      if (!node.isConnected || !row || !row.blob) return;
+      if (node.getAttribute('data-avatar') && node.getAttribute('data-avatar').indexOf('blob:') !== 0 && node.getAttribute('data-avatar') !== 'initials' && node.querySelector('img')) return;
+      var localUrl = node.getAttribute('data-local-url');
+      if (!localUrl) {
+        localUrl = URL.createObjectURL(row.blob);
+        node.setAttribute('data-local-url', localUrl);
+      }
+      if (node.getAttribute('data-avatar') === localUrl && node.querySelector('img')) return;
+      node.setAttribute('data-avatar', localUrl);
+      var localImg = document.createElement('img');
+      localImg.className = 'avatar-photo';
+      localImg.alt = '';
+      localImg.addEventListener('error', function () {
+        node.setAttribute('data-avatar', 'initials');
+        node.replaceChildren(document.createTextNode(initials(label)));
+      }, { once: true });
+      localImg.src = localUrl;
+      node.replaceChildren(localImg);
+    }).catch(function () {});
+  }
+
   function paintAvatar(node, userId, name) {
     if (!node) return;
     var label = name || nameFor(userId) || 'You';
     function letters() {
+      if (node.querySelector('img')) return;
+      if (node.getAttribute('data-avatar') === 'initials') return;
+      node.setAttribute('data-avatar', 'initials');
       node.replaceChildren(document.createTextNode(initials(label)));
     }
     if (userId && avatarCache[userId] == null) {
       letters();
+      if (userId === uid()) paintLocalAvatar(node, label);
+      if (node.getAttribute('data-avatar-fetch') === userId) return;
+      node.setAttribute('data-avatar-fetch', userId);
       rememberProfiles([userId]).then(function () {
+        if (node.getAttribute('data-avatar-fetch') === userId) node.removeAttribute('data-avatar-fetch');
         // Not ready yet resolves without a cache entry. Painting again would loop.
-        if (avatarCache[userId] == null) return;
+        if (!node.isConnected || avatarCache[userId] == null) return;
         paintAvatar(node, userId, name);
       });
       return;
     }
-    var url = userId ? avatarCache[userId] : '';
+    var url = userId ? (avatarCache[userId] || '') : '';
     if (!url) {
-      if (userId && userId === uid()) {
-        var photos = root.SummitPhotos;
-        if (photos && photos.getAvatar) {
-          photos.getAvatar().then(function (row) {
-            if (!node.isConnected) return;
-            if (!row || !row.blob) { letters(); return; }
-            var img = document.createElement('img');
-            img.className = 'avatar-photo';
-            img.alt = '';
-            img.src = URL.createObjectURL(row.blob);
-            node.replaceChildren(img);
-          }).catch(letters);
-          return;
-        }
-      }
+      if (userId === uid()) paintLocalAvatar(node, label);
       letters();
       return;
     }
+    if (node.getAttribute('data-avatar') === url && node.querySelector('img')) return;
+    node.setAttribute('data-avatar', url);
     var img = document.createElement('img');
     img.className = 'avatar-photo';
     img.alt = '';
-    img.addEventListener('error', function () { letters(); });
+    img.addEventListener('error', function () {
+      if (userId) avatarCache[userId] = '';
+      node.removeAttribute('data-avatar');
+      letters();
+      if (userId === uid()) paintLocalAvatar(node, label);
+    }, { once: true });
     img.src = url;
     node.replaceChildren(img);
   }
@@ -1796,6 +1826,7 @@
     paintPreview: paintPreview,
     enablePush: enablePush,
     paintAvatar: paintAvatar,
+    cachedAvatar: function (userId) { return (userId && avatarCache[userId]) || ''; },
     clearAvatarCache: function () { avatarCache = {}; },
     rememberAvatar: function (userId, path) {
       if (!userId) return;

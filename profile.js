@@ -157,12 +157,9 @@
 
   function paintAvatarButtons(name) {
     var userId = signedIn() ? account().user().id : '';
-    ['profile-btn', 'map-profile'].forEach(function (id) {
-      var node = document.getElementById(id);
-      if (!node) return;
-      if (root.SummitChat && SummitChat.paintAvatar) SummitChat.paintAvatar(node, userId, name);
-      else if (!node.querySelector('img')) node.textContent = initials(name);
-    });
+    var dock = document.getElementById('dock-avatar');
+    if (!dock || !userId) return;
+    if (root.SummitChat && SummitChat.paintAvatar) SummitChat.paintAvatar(dock, userId, name);
   }
 
   function publicAvatar(path) {
@@ -174,16 +171,65 @@
     return (got && got.data && got.data.publicUrl) || '';
   }
 
+  function ownAvatarUrl() {
+    if (pendingPhoto) return pendingPhoto;
+    var api = account();
+    var id = api && api.user && api.user() ? api.user().id : '';
+    if (!id || !root.SummitChat || !SummitChat.cachedAvatar) return '';
+    return SummitChat.cachedAvatar(id) || '';
+  }
+
   function photoNode(name, url) {
     if (url) {
       var img = el('img', { class: 'profile-photo', alt: '' });
       img.addEventListener('error', function () {
         img.replaceWith(el('span', { class: 'profile-photo profile-initials', text: initials(name) }));
-      });
+      }, { once: true });
       img.src = url;
       return img;
     }
     return el('span', { class: 'profile-photo profile-initials', text: initials(name) });
+  }
+
+  function changePhotoControl() {
+    var file = el('input', { type: 'file', accept: 'image/*', class: 'visually-hidden', id: 'profile-change-photo', 'aria-label': 'Change photo' });
+    var button = el('button', { class: 'secondary', type: 'button', text: 'Change photo' });
+    var status = el('p', { class: 'muted small', id: 'profile-photo-status', role: 'status' });
+    button.addEventListener('click', function () { file.click(); });
+    file.addEventListener('change', function () {
+      var chosen = file.files && file.files[0];
+      file.value = '';
+      if (!chosen) return;
+      status.textContent = '';
+      cropSquare(chosen).then(function (blob) {
+        pendingPhotoBlob = blob;
+        pendingPhoto = URL.createObjectURL(blob);
+        var stored = root.SummitPhotos && SummitPhotos.setAvatar ? SummitPhotos.setAvatar(blob) : Promise.resolve();
+        return stored.then(function () {
+          var dock = document.getElementById('dock-avatar');
+          if (dock) {
+            dock.removeAttribute('data-avatar');
+            dock.removeAttribute('data-avatar-local');
+            dock.removeAttribute('data-local-url');
+          }
+          if (!signedIn()) {
+            paint();
+            paintAvatarButtons(localProfile().name);
+            return;
+          }
+          var id = account().user().id;
+          if (root.SummitChat && SummitChat.forgetAvatar) SummitChat.forgetAvatar(id);
+          return uploadAvatar(id, blob).then(function (saved) {
+            if (saved && saved.ok === false) status.textContent = saved.message || 'The photo could not be saved.';
+            paint();
+            paintAvatarButtons(localProfile().name);
+          });
+        });
+      }).catch(function () {
+        status.textContent = 'That photo could not be used.';
+      });
+    });
+    return el('div', { class: 'profile-photo-change' }, button, file, status);
   }
 
   function chipButton(row) {
@@ -351,7 +397,8 @@
       ) : null,
       previewing ? el('p', { class: 'preview-banner', text: 'This is what other people can see. Private plans, notes, and certificates stay hidden.' }) : null,
       el('article', { class: 'card profile-head-card profile-head-center' },
-        photoNode(me.name, pendingPhoto),
+        photoNode(me.name, ownAvatarUrl()),
+        previewing ? null : changePhotoControl(),
         el('h2', { class: 'profile-name', text: me.name }),
         !previewing && me.email ? el('p', { class: 'profile-email', text: me.email }) : null,
         me.bio && !(previewing && me.isPrivate) ? el('p', { text: me.bio }) : null,

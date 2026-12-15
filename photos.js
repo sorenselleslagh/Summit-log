@@ -101,9 +101,20 @@
     return openDb().then(function (db) {
       return new Promise(function (resolve, reject) {
         var tx = db.transaction(STORE, 'readwrite');
-        tx.objectStore(STORE).put(record);
-        tx.oncomplete = function () { resolve(record); };
-        tx.onerror = function () { reject(tx.error); };
+        var request = tx.objectStore(STORE).put(record);
+        var settled = false;
+        function finish(err) {
+          if (settled) return;
+          settled = true;
+          if (err) reject(err);
+          else resolve(record);
+        }
+        request.onsuccess = function () { finish(); };
+        request.onerror = function (event) {
+          if (event && event.preventDefault) event.preventDefault();
+          if (!request.error) return;
+          finish(request.error);
+        };
       });
     });
   }

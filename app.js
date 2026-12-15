@@ -108,19 +108,10 @@ function reloadPersonal(userId) {
 
 function refreshAccountButton() {
   var button = document.getElementById('logout-btn');
-  var avatar = document.getElementById('profile-btn');
-  var mapAvatar = document.getElementById('map-profile');
   var label = document.getElementById('user-display');
   var accountUser = window.SummitAccount && SummitAccount.user ? SummitAccount.user() : null;
   var name = currentUser || (accountUser && accountUser.displayName) || '';
   if (label) label.textContent = name;
-  function paint(node) {
-    if (!node) return;
-    if (window.SummitChat && SummitChat.paintAvatar) SummitChat.paintAvatar(node, accountUser ? accountUser.id : '', name || 'You');
-    else node.textContent = name ? yourInitials() : 'You';
-  }
-  paint(avatar);
-  paint(mapAvatar);
   paintDock();
   if (!button) return;
   if (window.SummitAccount && SummitAccount.configured()) {
@@ -580,9 +571,6 @@ document.getElementById('login-password').addEventListener('keydown', function (
   if (event.key === 'Enter') document.getElementById('login-btn').click();
 });
 
-document.getElementById('profile-btn').addEventListener('click', function () {
-  selectTab('profile');
-});
 function openChatFromBar() {
   if (window.SummitChat) SummitChat.openInbox();
 }
@@ -593,9 +581,6 @@ if (mapChat) mapChat.addEventListener('click', function (event) {
   event.preventDefault();
   openChatFromBar();
 });
-var mapProfile = document.getElementById('map-profile');
-if (mapProfile) mapProfile.addEventListener('click', function () { selectTab('profile'); });
-
 document.getElementById('connections').addEventListener('click', function (event) {
   var button = event.target.closest ? event.target.closest('button[data-connect]') : null;
   if (!button) return;
