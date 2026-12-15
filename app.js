@@ -2043,17 +2043,18 @@ function placeForPeak(peak) {
   };
 }
 
-function openQuickPlan(place) {
+function openQuickPlan(place, preset) {
   var sheet = document.getElementById('plan-quick');
   if (!sheet) {
-    confirmPlan(place, { again: true });
+    confirmPlan(place, { again: true, extra: preset || null });
     return;
   }
   document.getElementById('plan-quick-name').textContent = place.name;
-  document.getElementById('plan-quick-stage').value = 'idea';
-  document.getElementById('plan-quick-time').value = '';
+  document.getElementById('plan-quick-stage').value = preset && preset.stage ? preset.stage : 'idea';
+  document.getElementById('plan-quick-time').value = preset && preset.timeframe ? preset.timeframe : '';
   sheet.classList.remove('hidden');
   sheet._place = place;
+  sheet._extra = preset || null;
 }
 
 function finishQuickPlan(useFields) {
@@ -2067,6 +2068,11 @@ function finishQuickPlan(useFields) {
     extra.stageManual = true;
     extra.timeframe = document.getElementById('plan-quick-time').value;
     extra.planDates = extra.timeframe;
+  }
+  if (sheet._extra) {
+    Object.keys(sheet._extra).forEach(function (key) {
+      if (sheet._extra[key] != null && sheet._extra[key] !== '' && extra[key] == null) extra[key] = sheet._extra[key];
+    });
   }
   confirmPlan(place, { again: true, extra: extra });
 }

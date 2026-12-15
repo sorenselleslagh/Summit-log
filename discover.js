@@ -615,12 +615,248 @@
     }));
   }
 
+  function answered() {
+    return !!(choice.intent || choice.region || choice.day || choice.experience || choice.when || choice.near || choice.style || choice.areaId || choice.trekId);
+  }
+
+  function matchSummary() {
+    if (choice.intent === 'hiking') {
+      var treks = hikes && hikes.treks ? hikes.treks : [];
+      var count = choice.trekId ? 1 : treks.length;
+      return { n: count, noun: count === 1 ? 'trek' : 'treks' };
+    }
+    if (choice.intent === 'climbing') {
+      var areas = (catalog && catalog.areas ? catalog.areas : []).filter(areaInGrade);
+      var areasN = choice.areaId ? 1 : areas.length;
+      return { n: areasN, noun: areasN === 1 ? 'area' : 'areas' };
+    }
+    var peaks = matchingPeaks();
+    return { n: peaks.length, noun: peaks.length === 1 ? 'peak' : 'peaks' };
+  }
+
+  function paintChrome() {
+    var back = byId('discover-back');
+    var reset = byId('discover-reset');
+    var show = byId('discover-show');
+    var quick = byId('discover-quick');
+    if (back) back.hidden = !focusStep && path.length < 2;
+    if (reset) reset.hidden = !answered();
+    if (quick) quick.hidden = step() !== 'intent';
+    var out = byId('discover-quick-out');
+    if (out && step() !== 'intent') out.replaceChildren();
+    if (!show) return;
+    var summary = matchSummary();
+    show.disabled = !summary.n;
+    show.textContent = summary.n ? ('Show ' + summary.n + ' ' + summary.noun) : 'No matches, try changing an answer';
+  }
+
+  function viewerSignedIn() {
+    var api = root.SummitAccount;
+    if (!api || !api.configured || !api.configured()) return true;
+    return !!(api.user && api.user());
+  }
+
+  function planCatalog() {
+    var list = [];
+    var seen = {};
+    function add(item) {
+      if (!item || !item.name) return;
+      var key = fold(item.name);
+      if (seen[key]) return;
+      seen[key] = true;
+      list.push(item);
+    }
+    var peaks = root.collectionData && root.collectionData.peaks ? root.collectionData.peaks : [];
+    peaks.forEach(function (peak) {
+      add({
+        id: peak.id, name: peak.name, aliases: peak.aliases || [], kind: 'peak',
+        elevation: peak.elevation, lat: peak.lat, lng: peak.lng, region: peak.subrange || ''
+      });
+    });
+    (hikes && hikes.treks ? hikes.treks : []).forEach(function (trek) {
+      var first = trek.lines && trek.lines[0] && trek.lines[0][0];
+      add({
+        id: trek.id, name: trek.name, aliases: [], kind: 'hike',
+        lat: first ? first[1] : null, lng: first ? first[0] : null, region: 'Trek'
+      });
+    });
+    if (root.SummitLogLogic && SummitLogLogic.FAMOUS) {
+      SummitLogLogic.FAMOUS.forEach(function (place) {
+        add({
+          id: place.name, name: place.name, aliases: [], kind: place.kind || 'peak',
+          elevation: place.elevation, lat: place.lat, lng: place.lng, region: place.area || ''
+        });
+      });
+    }
+    return list;
+  }
+
+  function placeFromItem(item) {
+    var kind = item.kind === 'hike' || item.kind === 'trek' ? 'hike' : 'peak';
+    return {
+      name: item.name,
+      kind: kind,
+      lat: item.lat,
+      lng: item.lng,
+      elevation: item.elevation,
+      note: '',
+      collectionId: kind === 'peak' && typeof root.peakInCollection === 'function' && root.peakInCollection(item) && root.collectionData ? root.collectionData.id : ''
+    };
+  }
+
+  function activityFor(prepared, item) {
+    if (prepared.activity && prepared.activity.explicit) return prepared.activity;
+    return root.SummitPlanParse.defaultActivity(item);
+  }
+
+  function planExtra(prepared, item) {
+    var activity = activityFor(prepared, item);
+    var extra = { activityType: activity.activityType };
+    if (prepared.date && prepared.date.kind === 'day') {
+      extra.fixedDate = prepared.date.iso;
+      extra.timeframe = prepared.date.label;
+      extra.planDates = prepared.date.label;
+      extra.stage = 'scheduled';
+      extra.stageManual = true;
+    } else if (prepared.date && prepared.date.kind === 'month') {
+      extra.timeframe = prepared.date.label;
+      extra.planDates = prepared.date.label;
+    }
+    return extra;
+  }
+
+  function renderQuick(prepared, ranked) {
+    var host = byId('discover-quick-out');
+    if (!host || !root.SummitPlanParse) return;
+    var outcome = SummitPlanParse.interpret(prepared, ranked);
+    if (outcome.mode === 'none') {
+      host.replaceChildren(root.el('p', { class: 'discover-quick-hint', text: 'I couldn’t match that to a peak or trek in the log. Try “climb Mont Blanc on 5 Jan”.' }));
+      return;
+    }
+    if (outcome.mode === 'choices') {
+      host.replaceChildren(root.el('p', { class: 'discover-quick-hint', text: 'Which one do you mean?' }), root.el('div', { class: 'discover-choice-row' }, outcome.matches.map(function (row) {
+        var button = root.el('button', { class: 'discover-choice', type: 'button', text: row.item.name });
+        button.addEventListener('click', function () { renderDraft(prepared, row); });
+        return button;
+      })));
+      return;
+    }
+    renderDraft(prepared, outcome.match);
+  }
+
+  function renderDraft(prepared, row) {
+    var host = byId('discover-quick-out');
+    if (!host) return;
+    var item = row.item;
+    var activity = activityFor(prepared, item);
+    var facts = [activity.label];
+    if (item.elevation) facts.push(item.elevation + ' m');
+    if (item.region) facts.push(item.region);
+    if (prepared.date) facts.push(prepared.date.label);
+    var add = root.el('button', {
+      class: 'primary',
+      type: 'button',
+      text: viewerSignedIn() ? 'Add to plan' : 'Sign in to save this plan'
+    });
+    var edit = root.el('button', { class: 'secondary', type: 'button', text: prepared.date ? 'Edit' : 'Pick a date' });
+    var place = placeFromItem(item);
+    var extra = planExtra(prepared, item);
+    add.addEventListener('click', function () {
+      if (!viewerSignedIn()) {
+        if (typeof root.paintAuthMode === 'function') root.paintAuthMode('signin');
+        return;
+      }
+      if (typeof root.confirmPlan === 'function') root.confirmPlan(place, { extra: extra });
+    });
+    edit.addEventListener('click', function () {
+      if (typeof root.openQuickPlan === 'function') root.openQuickPlan(place, extra);
+    });
+    host.replaceChildren(root.el('article', { class: 'discover-draft' },
+      root.el('p', { class: 'discover-draft-kicker', text: 'Draft' }),
+      root.el('h3', { text: item.name }),
+      root.el('p', { text: facts.filter(Boolean).join(' · ') }),
+      prepared.date ? null : root.el('p', { class: 'muted', text: 'Pick a date' }),
+      root.el('div', { class: 'discover-draft-actions' }, add, edit)
+    ));
+  }
+
+  function runQuick(text) {
+    if (!root.SummitPlanParse) return;
+    var prepared = SummitPlanParse.prepare(text, new Date());
+    var local = SummitPlanParse.matchPlaces(prepared.query, planCatalog());
+    function finish(remote) {
+      var seen = {};
+      var merged = [];
+      local.concat(remote || []).forEach(function (row) {
+        var key = fold(row.item.name);
+        if (seen[key] && seen[key].score >= row.score) return;
+        seen[key] = row;
+      });
+      Object.keys(seen).forEach(function (key) { merged.push(seen[key]); });
+      merged.sort(function (a, b) {
+        if (b.score !== a.score) return b.score - a.score;
+        var length = a.item.name.length - b.item.name.length;
+        if (length) return length;
+        return (b.item.elevation || 0) - (a.item.elevation || 0);
+      });
+      renderQuick(prepared, merged);
+    }
+    if (prepared.query && root.SummitRanges && SummitRanges.searchAsync) {
+      SummitRanges.searchAsync(prepared.query, function (hits) {
+        finish((hits || []).map(function (hit) {
+          var name = hit.type === 'peak' ? hit.name : (hit.peakName || hit.name);
+          return {
+            score: hit.score || 0,
+            item: {
+              id: hit.id || hit.peakId || name,
+              name: name,
+              aliases: [],
+              kind: hit.type === 'route' ? 'peak' : 'peak',
+              elevation: hit.elevation,
+              lat: hit.lat,
+              lng: hit.lng,
+              region: hit.subrange || ''
+            }
+          };
+        }).filter(function (row) { return row.item.name && row.score >= 700; }));
+      });
+      return;
+    }
+    finish([]);
+  }
+
+  function bindQuick() {
+    var form = byId('discover-quick');
+    var input = byId('discover-quick-input');
+    var mic = byId('discover-mic');
+    if (!form || form.dataset.bound) return;
+    form.dataset.bound = '1';
+    form.addEventListener('submit', function (event) {
+      event.preventDefault();
+      runQuick(input.value);
+    });
+    var Speech = root.SpeechRecognition || root.webkitSpeechRecognition;
+    if (!Speech || !mic) return;
+    mic.hidden = false;
+    mic.addEventListener('click', function () {
+      var rec = new Speech();
+      var lang = (navigator.language || 'en').toLowerCase();
+      rec.lang = lang.indexOf('nl') === 0 ? 'nl-BE' : (navigator.language || 'en-US');
+      rec.onresult = function (event) {
+        var said = event.results && event.results[0] && event.results[0][0] ? event.results[0][0].transcript : '';
+        if (!said) return;
+        input.value = said;
+        runQuick(said);
+      };
+      try { rec.start(); } catch (err) { mic.hidden = true; }
+    });
+  }
+
   function render() {
     var title = byId('discover-title');
     var body = byId('discover-body');
-    var back = byId('discover-back');
     if (!title || !body) return;
-    if (back) back.disabled = !focusStep && path.length < 2;
+    paintChrome();
     renderCrumbs();
     var name = step();
     if (name === 'intent') {
@@ -849,8 +1085,13 @@
     });
     grab.addEventListener('pointerup', function () { panelDrag = null; });
     byId('discover-back').addEventListener('click', goBack);
-    byId('discover-show').addEventListener('click', closePanel);
+    byId('discover-show').addEventListener('click', function () {
+      if (byId('discover-show').disabled) return;
+      applyMountain();
+      closePanel();
+    });
     byId('discover-reset').addEventListener('click', reset);
+    bindQuick();
   }
 
   function refresh() { if (byId('discover-panel') && !byId('discover-panel').hidden) render(); }

@@ -17,6 +17,7 @@ const sources = [
   'map-layers.js',
   'ranges.js',
   'app.js',
+  'plan-parse.js',
   'discover.js'
 ];
 

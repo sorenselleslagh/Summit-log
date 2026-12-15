@@ -458,13 +458,22 @@
           <p id="discover-nudge" class="discover-nudge">Not sure where to go? Tap me</p>
           <div id="discover-panel" class="discover-panel" hidden>
             <div class="discover-grab" id="discover-grab" aria-hidden="true"></div>
+            <form id="discover-quick" class="discover-quick">
+              <input type="text" id="discover-quick-input" maxlength="160" autocomplete="off" enterkeyhint="send" placeholder="Tell me your plan… e.g. climb mont blanc on jan 5" aria-label="Tell me your plan">
+              <button type="button" id="discover-mic" class="discover-mic" aria-label="Speak your plan" hidden>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M6 11a6 6 0 0 0 12 0M12 17v3" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+              </button>
+            </form>
+            <div id="discover-quick-out"></div>
+            <div class="discover-head">
+              <button type="button" id="discover-back" class="discover-back" aria-label="Back" hidden>‹</button>
+              <h2 id="discover-title">What are you looking for?</h2>
+              <button type="button" id="discover-reset" class="discover-start" hidden>Start over</button>
+            </div>
             <div id="discover-crumbs" class="discover-crumbs"></div>
-            <h2 id="discover-title">What are you looking for?</h2>
             <div id="discover-body"></div>
             <div class="discover-actions">
-              <button type="button" class="secondary" id="discover-back">Back</button>
-              <button type="button" class="secondary" id="discover-show">Show on map</button>
-              <button type="button" class="secondary" id="discover-reset">Reset</button>
+              <button type="button" class="primary" id="discover-show">Show on map</button>
             </div>
           </div>
           <div id="explore-sheet" class="explore-sheet is-peek">
