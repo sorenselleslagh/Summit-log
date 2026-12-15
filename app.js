@@ -3577,6 +3577,16 @@ function yourSharedLogs(membership) {
   }).filter(Boolean);
 }
 
+function journeyChip(logs) {
+  if (!window.SummitJourney || !logs || !logs.length) return null;
+  var result = SummitJourney.evaluate(SummitJourney.fromShared(logs), {
+    peaks: window.collectionData && collectionData.peaks ? collectionData.peaks : [],
+    treks: []
+  });
+  if (!result.title) return null;
+  return el('span', { class: 'journey-chip', text: result.title.name });
+}
+
 function personCard(person) {
   var shared = person.logs && person.logs.length
     ? person.logs.map(function (log) { return log.name; }).join(', ')
@@ -3586,6 +3596,7 @@ function personCard(person) {
     el('span', { class: 'queue-copy' },
       el('span', { class: 'suggestion-top' },
         el('span', { class: 'suggestion-name', text: person.name }),
+        journeyChip(person.logs),
         el('span', {
           class: person.demo ? 'badge demo-badge' : (person.account ? 'badge account-badge' : 'badge device-badge'),
           text: person.demo ? 'Demo' : (person.account ? 'Signed in' : 'Only on this device')

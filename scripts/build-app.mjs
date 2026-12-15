@@ -12,6 +12,7 @@ const sources = [
   'photos.js',
   'account.js',
   'chat.js',
+  'journey.js',
   'profile.js',
   'connections.js',
   'map-layers.js',

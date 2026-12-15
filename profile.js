@@ -361,6 +361,206 @@
     else paintOwn(host);
   }
 
+  var journeyCatalog = { treks: null, areas: null };
+  var journeyOpen = '';
+
+  function reduceMotion() {
+    return !!(root.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+  }
+
+  function journeySeen() {
+    try { return JSON.parse(root.localStorage.getItem('summitlog_journey_seen') || '{}'); }
+    catch (err) { return {}; }
+  }
+
+  function rememberJourney(kind, id) {
+    var state = journeySeen();
+    state[kind] = state[kind] || {};
+    state[kind][id] = true;
+    try { root.localStorage.setItem('summitlog_journey_seen', JSON.stringify(state)); }
+    catch (err) { /* a private window can still show the moment once */ }
+  }
+
+  function journeyCollections(peaks, treks, areas) {
+    var list = [];
+    if (peaks && peaks.length) {
+      list.push({
+        id: 'uiaa-4000',
+        name: 'alpine 4000ers',
+        items: peaks.map(function (peak) {
+          return { id: peak.id, name: peak.name, lat: peak.lat, lng: peak.lng, photo: hooks.photoFor(peak) };
+        })
+      });
+    }
+    (treks || []).forEach(function (trek) {
+      var first = trek.lines && trek.lines[0] && trek.lines[0][0];
+      var items = [{
+        id: 'line-' + trek.id,
+        name: trek.name,
+        lat: first ? first[1] : null,
+        lng: first ? first[0] : null
+      }];
+      (trek.huts || []).forEach(function (hut) {
+        items.push({ id: String(hut.id), name: hut.name, lat: hut.lat, lng: hut.lng });
+      });
+      list.push({ id: 'trek-' + trek.id, name: trek.name, items: items });
+    });
+    var places = (areas || []).filter(function (area) { return area && area.count > 0; });
+    if (places.length) {
+      list.push({
+        id: 'fontainebleau',
+        name: 'fontainebleau',
+        items: places.map(function (area) {
+          return { id: String(area.id), name: area.name, lat: area.lat, lng: area.lng };
+        })
+      });
+    }
+    return list;
+  }
+
+  function showJourneyOnMap(items) {
+    var points = (items || []).filter(function (item) {
+      return typeof item.lat === 'number' && typeof item.lng === 'number';
+    }).map(function (item) { return [item.lat, item.lng]; });
+    if (!points.length || !root.map || !root.L || typeof root.selectTab !== 'function') return;
+    root.selectTab('explore');
+    root.map.fitBounds(root.L.latLngBounds(points).pad(0.2), { maxZoom: 10 });
+  }
+
+  function paintJourney(slot, entries) {
+    if (!slot || !root.SummitJourney) return;
+    var peaks = hooks.peaks() || [];
+    var result = SummitJourney.evaluate(entries, { peaks: peaks, treks: journeyCatalog.treks || [] });
+    var seen = journeySeen();
+    var nowLabel = result.title ? result.title.name : 'not yet';
+    var ladder = el('div', { class: 'journey-ladder', role: 'list' });
+    var detail = el('p', { class: 'journey-detail', hidden: 'hidden' });
+    var heights = [58, 74, 66, 86, 96];
+    result.titles.forEach(function (title, index) {
+      var fresh = title.earned && !(seen.titles && seen.titles[title.id]);
+      var classes = 'journey-bar';
+      if (title.earned) classes += ' is-earned';
+      if (title.current) classes += ' is-now';
+      if (!title.earned) classes += ' is-ahead';
+      if (fresh && !reduceMotion()) classes += ' is-rising';
+      var button = el('button', {
+        class: classes,
+        type: 'button',
+        role: 'listitem',
+        style: '--h:' + heights[index] + '%',
+        'aria-label': title.num + ' ' + title.name
+      },
+        el('span', { class: 'journey-fill', 'aria-hidden': 'true' }),
+        el('span', { class: 'journey-num', text: title.num })
+      );
+      button.addEventListener('click', function () {
+        detail.hidden = false;
+        detail.textContent = title.name + '. ' + title.about + ' ' + title.earns;
+      });
+      ladder.appendChild(button);
+      if (fresh) rememberJourney('titles', title.id);
+    });
+    var memory = SummitJourney.onThisDay(entries, new Date());
+    var memoryCard = memory ? el('article', { class: 'journey-memory' },
+      el('p', { class: 'journey-kicker', text: 'on this day' }),
+      el('p', { class: 'journey-memory-name', text: memory.name }),
+      el('p', { class: 'muted', text: memory.year })
+    ) : null;
+    var grid = el('div', { class: 'journey-grid' });
+    var openBox = el('div', { class: 'journey-open' });
+    function drawCollections(collections) {
+      grid.replaceChildren.apply(grid, collections.map(function (collection) {
+        var filled = SummitJourney.filledIds(entries, collection.items);
+        var complete = collection.items.length && filled.length === collection.items.length;
+        var fresh = complete && !(seen.collections && seen.collections[collection.id]);
+        var pct = collection.items.length ? Math.round(filled.length / collection.items.length * 100) : 0;
+        var button = el('button', {
+          class: 'journey-collection' + (fresh && !reduceMotion() ? ' is-rising' : ''),
+          type: 'button'
+        },
+          el('span', { class: 'journey-ring', style: '--p:' + pct, 'aria-hidden': 'true' }),
+          el('span', { class: 'journey-collection-name', text: collection.name }),
+          el('span', { class: 'muted', text: filled.length + ' of ' + collection.items.length })
+        );
+        button.addEventListener('click', function () {
+          journeyOpen = collection.id;
+          drawOpen(collection);
+        });
+        if (fresh) rememberJourney('collections', collection.id);
+        return button;
+      }));
+      if (journeyOpen) {
+        collections.forEach(function (collection) {
+          if (collection.id === journeyOpen) drawOpen(collection);
+        });
+      }
+    }
+    function drawOpen(collection) {
+      var filled = {};
+      SummitJourney.filledIds(entries, collection.items).forEach(function (id) { filled[id] = true; });
+      var tiles = collection.items.map(function (item) {
+        var on = !!filled[item.id];
+        var photo = on && item.photo && item.photo.thumb ? el('img', { alt: '', src: item.photo.thumb }) : null;
+        return el('div', { class: 'journey-tile' + (on ? ' is-logged' : '') },
+          photo,
+          el('span', { text: item.name })
+        );
+      });
+      var mapButton = el('button', { class: 'secondary', type: 'button', text: 'Show on map' });
+      mapButton.addEventListener('click', function () { showJourneyOnMap(collection.items); });
+      var close = el('button', { class: 'secondary', type: 'button', text: 'Close' });
+      close.addEventListener('click', function () {
+        journeyOpen = '';
+        openBox.replaceChildren();
+      });
+      openBox.replaceChildren(
+        el('div', { class: 'journey-open-bar' },
+          el('h3', { text: collection.name }),
+          close
+        ),
+        el('div', { class: 'journey-tiles' }, tiles),
+        mapButton
+      );
+    }
+    slot.replaceChildren(
+      el('section', { class: 'journey', id: 'journey' },
+        el('p', { class: 'journey-kicker', text: 'your path' }),
+        el('h3', { class: 'screen-title', text: 'journey' }),
+        memoryCard,
+        el('p', { class: 'journey-now' },
+          el('span', { text: result.title ? 'you are' : 'next' }),
+          el('strong', { text: result.title ? nowLabel : (result.next ? result.next.name : '') })
+        ),
+        result.hint ? el('p', { class: 'journey-hint', text: result.hint }) : null,
+        ladder,
+        detail,
+        el('h3', { class: 'journey-sub', text: 'collections' }),
+        grid,
+        openBox
+      )
+    );
+    var collections = journeyCollections(peaks, journeyCatalog.treks || [], journeyCatalog.areas || []);
+    drawCollections(collections);
+    if (!peaks.length) {
+      root.setTimeout(function () {
+        if (!slot.isConnected) return;
+        var later = hooks.peaks() || [];
+        if (!later.length) return;
+        drawCollections(journeyCollections(later, journeyCatalog.treks || [], journeyCatalog.areas || []));
+      }, 700);
+    }
+    if (journeyCatalog.treks && journeyCatalog.areas) return;
+    Promise.all([
+      journeyCatalog.treks ? Promise.resolve({ treks: journeyCatalog.treks }) : fetch('data/hikes/treks.json').then(function (response) { return response.json(); }),
+      journeyCatalog.areas ? Promise.resolve(journeyCatalog.areas) : fetch('data/climbing/index.json').then(function (response) { return response.json(); }).then(function (doc) { return doc.areas || []; })
+    ]).then(function (docs) {
+      journeyCatalog.treks = docs[0].treks || journeyCatalog.treks || [];
+      journeyCatalog.areas = docs[1] || [];
+      if (!slot.isConnected) return;
+      drawCollections(journeyCollections(peaks, journeyCatalog.treks, journeyCatalog.areas));
+    }).catch(function () {});
+  }
+
   function paintOwn(host) {
     var me = localProfile();
     var items = doneItems();
@@ -406,6 +606,11 @@
         me.isPrivate ? el('p', { class: 'lock-mark', text: 'Private profile' }) : null,
         el('div', { class: 'profile-actions' }, edit, previewing ? null : preview)
       ),
+      (function () {
+        var slot = el('div', { id: 'journey-slot' });
+        slot._entries = visible;
+        return slot;
+      })(),
       el('section', { class: 'card' },
         el('h3', { text: 'Credentials' }),
         el('p', { class: 'muted small', text: 'An outline chip is self-declared. A green chip was checked by review. You cannot verify your own.' }),
@@ -434,6 +639,8 @@
       signedIn() && account().user().admin && !previewing ? adminSlot() : null
     ];
     host.replaceChildren.apply(host, pieces.filter(Boolean));
+    var journeySlot = host.querySelector('#journey-slot');
+    if (journeySlot) paintJourney(journeySlot, visible);
     fillGallery(visible);
     loadAvatarInto(host.querySelector('.profile-photo'));
   }
@@ -786,6 +993,7 @@
       el('article', { class: 'card profile-head-card profile-head-center' },
         photoNode(person.name, person.avatarUrl || ''),
         el('h2', { class: 'profile-name', text: person.name }),
+        el('p', { class: 'journey-chip-row', id: 'other-journey' }),
         person.privateProfile ? el('p', { class: 'lock-mark', text: 'Private profile' }) : null,
         !person.privateProfile && person.bio ? el('p', { text: person.bio }) : null,
         !person.privateProfile && person.homeBase ? el('p', { class: 'profile-home', text: person.homeBase }) : null,
@@ -920,6 +1128,17 @@
         return row.status === 'self_declared' || row.status === 'verified';
       });
       paint();
+    }).catch(function () {});
+    db.from('plan_shares').select('name, kind, elevation, route_grade, status, visibility').eq('owner_id', person.userId).eq('visibility', 'community').then(function (result) {
+      var row = document.getElementById('other-journey');
+      if (!row || !other || other.id !== person.userId || !root.SummitJourney) return;
+      if (result.error || !result.data) return;
+      var evaluated = SummitJourney.evaluate(SummitJourney.fromShared(result.data), {
+        peaks: hooks.peaks(),
+        treks: journeyCatalog.treks || []
+      });
+      row.replaceChildren();
+      if (evaluated.title) row.appendChild(el('span', { class: 'journey-chip', text: evaluated.title.name }));
     }).catch(function () {});
     db.from('plan_shares').select('id, name, route_name, timeframe, fixed_date, stage, visibility').eq('owner_id', person.userId).eq('status', 'planned').then(function (result) {
       if (!other || result.error) return;
