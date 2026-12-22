@@ -8,12 +8,12 @@
 //   route grade, collection id.
 // A UIAA 4000er match adds that peak's elevation, subrange, normal-route
 // grade, and terrain (ridge or glacier) when the record has them.
-// A known trek name (Tour du Mont Blanc, Alta Via 1, Alta Via 2, and the
-// other lines in the trek list) counts as a hut-to-hut journey.
+// A known trek name (Tour du Mont Blanc, Haute Route Pyrénées, Alta Via 1,
+// and the other multi-day lines in the trek catalog) counts as a hut-to-hut
+// journey. Day hikes in that catalog do not.
 //
 // Left out, because the log and catalogs do not carry them:
-//   Haute Route Pyrénées (the trek list has Chamonix–Zermatt, not the HRP),
-//   a separate "Dolomites classics" list beyond Alta Via 1 and Alta Via 2,
+//   a separate "Dolomites classics" list beyond the Alta Via lines,
 //   Fontainebleau circuit ids (entries do not store one; areas are used),
 //   a stage count that is not on the entry.
 (function (root, factory) {
@@ -82,8 +82,12 @@
       peaks[fold(peak.name)] = peak;
     });
     ((catalog && catalog.treks) || []).forEach(function (trek) {
-      if (!trek || !trek.name) return;
+      if (!trek || !trek.name || trek.kind === 'day') return;
       treks[fold(trek.name)] = trek;
+      (trek.aliases || []).forEach(function (alias) {
+        var key = fold(alias);
+        if (key && !treks[key]) treks[key] = trek;
+      });
     });
     return { peaks: peaks, treks: treks };
   }

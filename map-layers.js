@@ -18,6 +18,8 @@
   var areaLoading = {};
   var treks = null;
   var trekLoading = false;
+  var linesLoading = false;
+  var linesReady = false;
   var drawn = [];
 
   var ORDER = ['1','2','3','4','5a','5b','5c','6a','6a+','6b','6b+','6c','6c+','7a','7a+','7b','7b+','7c','7c+','8a','8a+','8b','8b+','8c','8c+','9a','9a+','9b','9b+','9c'];
@@ -192,7 +194,7 @@
     }
     if (trekLoading) return;
     trekLoading = true;
-    fetch('data/hikes/treks.json').then(function (response) {
+    fetch('data/hikes/catalog.json').then(function (response) {
       if (!response.ok) throw new Error('treks');
       return response.json();
     }).then(function (data) {
@@ -201,6 +203,33 @@
       if (done) done(treks);
       if (root.map && layerOn('hiking')) draw(root.map);
     }).catch(function () { trekLoading = false; });
+  }
+
+  function ensureLines(done) {
+    if (linesReady) {
+      if (done) done();
+      return;
+    }
+    if (!treks) {
+      ensureTreks(function () { ensureLines(done); });
+      return;
+    }
+    if (linesLoading) return;
+    linesLoading = true;
+    fetch('data/hikes/lines.json').then(function (response) {
+      if (!response.ok) throw new Error('lines');
+      return response.json();
+    }).then(function (data) {
+      var packed = (data && data.lines) || {};
+      (treks.treks || []).forEach(function (trek) {
+        var line = packed[String(trek.id)];
+        if (line && line.length) trek.lines = line;
+      });
+      linesReady = true;
+      linesLoading = false;
+      if (done) done();
+      if (root.map && layerOn('hiking')) draw(root.map);
+    }).catch(function () { linesLoading = false; });
   }
 
   function loadArea(area) {
@@ -333,6 +362,7 @@
       ensureTreks();
       return;
     }
+    if (!linesReady) ensureLines();
     (treks.treks || []).forEach(function (trek) {
       var on = highlightTrek && highlightTrek === trek.id;
       (trek.lines || []).forEach(function (line) {
@@ -413,6 +443,9 @@
     });
     ((treks && treks.treks) || []).forEach(function (trek) {
       consider(hits, trek.name, 'trek', { id: trek.id, trek: trek });
+      (trek.aliases || []).forEach(function (alias) {
+        consider(hits, alias, 'trek', { id: trek.id, trek: trek, name: trek.name });
+      });
     });
     if (!treks) ensureTreks(function () { if (typeof root.renderMapSuggestions === 'function') root.renderMapSuggestions(); });
     ((treks && treks.treks) || []).forEach(function (trek) {
@@ -425,6 +458,13 @@
       if (b.bucket !== a.bucket) return b.bucket - a.bucket;
       if ((order[a.type] || 9) !== (order[b.type] || 9)) return (order[a.type] || 9) - (order[b.type] || 9);
       return String(a.name).localeCompare(String(b.name));
+    });
+    var seenHit = {};
+    hits = hits.filter(function (hit) {
+      var key = hit.type + ':' + (hit.id || hit.name);
+      if (seenHit[key]) return false;
+      seenHit[key] = true;
+      return true;
     });
     return hits.slice(0, 20);
   }
@@ -469,11 +509,13 @@
       }
     }
     if (layerOn('hiking') && treks) {
+      if (!linesReady) ensureLines();
       (treks.treks || []).forEach(function (trek) {
         var pts = [];
         (trek.lines || []).forEach(function (line) { line.forEach(function (pair) { pts.push(pair); }); });
         var inside = pts.some(function (pair) { return bounds.contains([pair[1], pair[0]]); });
-        if (inside) rows.push({ type: 'trek', name: trek.name, meta: 'Trek', trek: trek });
+        if (!inside && !pts.length && trek.lat != null && trek.lng != null) inside = bounds.contains([trek.lat, trek.lng]);
+        if (inside) rows.push({ type: 'trek', name: trek.name, meta: trek.kind === 'day' ? 'Day hike' : 'Trek', trek: trek });
         (trek.huts || []).forEach(function (hut) {
           if (!bounds.contains([hut.lat, hut.lng])) return;
           rows.push({ type: 'hut', name: hut.name, meta: 'Hut · ' + trek.name, lat: hut.lat, lng: hut.lng, hut: hut, trek: trek });
@@ -492,10 +534,15 @@
     }
     if (hit.type === 'trek' && hit.trek) {
       highlightTrek = hit.trek.id;
-      var pts = [];
-      (hit.trek.lines || []).forEach(function (line) { line.forEach(function (pair) { pts.push([pair[1], pair[0]]); }); });
-      if (pts.length) map.fitBounds(root.L.latLngBounds(pts).pad(0.2), { maxZoom: 11 });
-      draw(map);
+      var fitTrek = function () {
+        var pts = [];
+        (hit.trek.lines || []).forEach(function (line) { line.forEach(function (pair) { pts.push([pair[1], pair[0]]); }); });
+        if (pts.length) map.fitBounds(root.L.latLngBounds(pts).pad(0.2), { maxZoom: 11 });
+        else if (hit.trek.lat != null && hit.trek.lng != null) map.setView([hit.trek.lat, hit.trek.lng], 9);
+        draw(map);
+      };
+      if (hit.trek.lines && hit.trek.lines.length) fitTrek();
+      else ensureLines(fitTrek);
       return;
     }
     if (hit.lat != null && hit.lng != null) {
@@ -503,8 +550,24 @@
     }
   }
 
+  function trekByName(name) {
+    var fold = root.SummitPartners && SummitPartners.fold;
+    var key = fold ? fold(name) : String(name || '').toLowerCase();
+    if (!key || !treks) return null;
+    var found = null;
+    (treks.treks || []).forEach(function (trek) {
+      if (found) return;
+      if ((fold ? fold(trek.name) : String(trek.name).toLowerCase()) === key) found = trek;
+      (trek.aliases || []).forEach(function (alias) {
+        if (!found && (fold ? fold(alias) : String(alias).toLowerCase()) === key) found = trek;
+      });
+    });
+    return found;
+  }
+
   root.SummitLayers = {
     on: layerOn,
+    trekByName: trekByName,
     activity: function () { return activity; },
     climbKind: function () { return climbKind; },
     setActivity: setActivity,

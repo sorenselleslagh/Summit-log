@@ -208,7 +208,7 @@
     }
     if (!hikes) {
       pending += 1;
-      fetch('data/hikes/treks.json').then(function (r) { return r.json(); }).then(function (data) {
+      fetch('data/hikes/catalog.json').then(function (r) { return r.json(); }).then(function (data) {
         hikes = data;
         finish();
       }).catch(finish);
@@ -691,7 +691,8 @@
       var first = trek.lines && trek.lines[0] && trek.lines[0][0];
       add({
         id: trek.id, name: trek.name, aliases: trek.aliases || [], kind: 'hike',
-        lat: first ? first[1] : null, lng: first ? first[0] : null,
+        lat: trek.lat != null ? trek.lat : (first ? first[1] : null),
+        lng: trek.lng != null ? trek.lng : (first ? first[0] : null),
         region: trek.region || 'Trek', distance: trek.distance || null
       });
     });
@@ -1048,7 +1049,10 @@
       title.textContent = 'Treks';
       var list = hikes && hikes.treks ? hikes.treks : [];
       body.replaceChildren.apply(body, list.map(function (trek) {
-        return row(trek.name, 'Trek', function () { chooseTrek(trek); });
+        var detail = trek.kind === 'day' ? 'Day hike' : 'Trek';
+        if (trek.distance) detail += ' · ' + trek.distance + ' km';
+        if (trek.region) detail += ' · ' + trek.region;
+        return row(trek.name, detail, function () { chooseTrek(trek); });
       }));
       return;
     }
