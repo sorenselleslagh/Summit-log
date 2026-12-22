@@ -6629,16 +6629,6 @@ function fillGradeSelects() {
   });
 }
 
-var filterBtn = document.getElementById('map-filter-btn');
-if (filterBtn) {
-  filterBtn.addEventListener('click', function () {
-    fillGradeSelects();
-    var menu = document.getElementById('map-filter-menu');
-    if (!menu) return;
-    var closed = menu.classList.toggle('hidden');
-    filterBtn.setAttribute('aria-expanded', closed ? 'false' : 'true');
-  });
-}
 var chipOpen = document.getElementById('search-chip-open');
 if (chipOpen) {
   chipOpen.addEventListener('click', function () {
@@ -6657,37 +6647,6 @@ if (chipClear) {
     if (typeof updateMapMarkers === 'function') updateMapMarkers();
   });
 }
-['grade-min', 'grade-max'].forEach(function (id) {
-  var select = document.getElementById(id);
-  if (!select) return;
-  select.addEventListener('change', function () {
-    if (!window.SummitLayers) return;
-    SummitLayers.setGrade(document.getElementById('grade-min').value, document.getElementById('grade-max').value);
-    updateMapMarkers();
-    if (window.SummitDiscover && SummitDiscover.refresh) SummitDiscover.refresh();
-  });
-});
-document.getElementById('grade-reset').addEventListener('click', function () {
-  var min = document.getElementById('grade-min');
-  var max = document.getElementById('grade-max');
-  if (min) min.value = '';
-  if (max) max.value = '';
-  if (window.SummitLayers) SummitLayers.setGrade('', '');
-  updateMapMarkers();
-  if (window.SummitDiscover && SummitDiscover.refresh) SummitDiscover.refresh();
-});
-['filter-planned', 'filter-done'].forEach(function (id) {
-  var box = document.getElementById(id);
-  if (!box) return;
-  box.addEventListener('change', function () {
-    if (!window.SummitLayers) return;
-    SummitLayers.setPersonal({
-      planned: document.getElementById('filter-planned').checked,
-      done: document.getElementById('filter-done').checked
-    });
-    updateMapMarkers();
-  });
-});
 var mapHits = [];
 function mapSearchResults(query, rangeHits) {
   var hits = [];

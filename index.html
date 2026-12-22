@@ -417,23 +417,6 @@
             </div>
             <div class="map-pills">
               <button type="button" class="map-chip map-focus-chip hidden" id="map-focus-chip">Focus: <span id="map-focus-name"></span> <span aria-hidden="true">✕</span></button>
-              <button type="button" class="map-chip map-filter-btn" id="map-filter-btn" aria-expanded="false" aria-controls="map-filter-menu">Filter</button>
-              <div id="map-filter-menu" class="map-filter-menu hidden">
-                <p class="field-label" id="grade-scale-label">Font grades</p>
-                <label class="field-label" for="grade-min">From</label>
-                <select id="grade-min" aria-label="Minimum grade"></select>
-                <label class="field-label" for="grade-max">To</label>
-                <select id="grade-max" aria-label="Maximum grade"></select>
-                <button type="button" class="secondary" id="grade-reset">Reset grades</button>
-                <label class="check-row"><input type="checkbox" id="filter-planned"> <span>Planned</span></label>
-                <label class="check-row"><input type="checkbox" id="filter-done"> <span>Completed</span></label>
-                <div class="peak-legend" aria-label="Peak markers">
-                  <p class="field-label">On the map</p>
-                  <p><svg class="pin-tri pin-tri-major" viewBox="0 0 12 10" aria-hidden="true"><polygon points="6,0.7 11.3,9.3 0.7,9.3"/></svg> Major summit</p>
-                  <p><svg class="pin-tri pin-tri-sec" viewBox="0 0 12 10" aria-hidden="true"><polygon points="6,1.2 10.6,9 1.4,9"/></svg> Other 3000 m summit</p>
-                  <p><span class="pin-ridge legend-swatch"></span> Ridge objective, closer in</p>
-                </div>
-              </div>
             </div>
             <p id="map-summary" class="map-summary" role="status"></p>
           </div>
