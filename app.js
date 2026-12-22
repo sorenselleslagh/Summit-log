@@ -4800,10 +4800,20 @@ function showClimbProblem(problem) {
   else if (document.documentElement.classList.contains('map-expanded')) showMapSheet('peak');
 }
 
+function trekDetail(trek) {
+  var bits = [];
+  if (trek.kind === 'day') bits.push('Day hike');
+  if (trek.distance) bits.push(trek.distance + ' km');
+  if (trek.from && trek.to) bits.push(trek.from + ' to ' + trek.to);
+  else if (trek.region) bits.push(trek.region);
+  if (trek.huts && trek.huts.length) bits.push('Alpine huts are marked along the line.');
+  return bits.join(' · ');
+}
+
 function showTrekLine(trek) {
   if (!trek) return;
   var known = famousByName(trek.name);
-  if (known) {
+  if (known && !trek.distance && !(trek.lines && trek.lines.length)) {
     showTrailSheet(known);
     return;
   }
@@ -4829,7 +4839,7 @@ function showTrekLine(trek) {
     el('div', { class: 'detail-copy compact-card' },
       el('p', { class: 'field-label', text: 'Trek' }),
       el('h2', { class: 'summit-name', text: trek.name }),
-      el('p', { class: 'muted', text: (trek.huts ? trek.huts.length : 0) ? 'Alpine huts are marked along the line.' : '' }),
+      el('p', { class: 'muted', text: trekDetail(trek) }),
       el('div', { class: 'log-actions' }, add)
     )
   );
@@ -6804,6 +6814,12 @@ function chooseMapSuggestion(id) {
     showPeakDetail(peak);
     return;
   }
+  var catalogTrek = window.SummitLayers && SummitLayers.trekByName ? SummitLayers.trekByName(found.name) : null;
+  if (catalogTrek) {
+    SummitLayers.flyTo({ type: 'trek', trek: catalogTrek });
+    showTrekLine(catalogTrek);
+    return;
+  }
   var famous = famousByName(found.name);
   if (famous && famous.kind === 'hike') showTrailSheet(famous);
   else if (famous) showPeakDetail(famous);
@@ -6835,6 +6851,14 @@ function openMapHit(hit) {
     }
   }
   if (hit.objective) {
+    var catalogTrek = hit.objective.kind === 'hike' && window.SummitLayers && SummitLayers.trekByName
+      ? SummitLayers.trekByName(hit.objective.name)
+      : null;
+    if (catalogTrek) {
+      SummitLayers.flyTo({ type: 'trek', trek: catalogTrek });
+      showTrekLine(catalogTrek);
+      return;
+    }
     chooseMapSuggestion(hit.objective.id);
     return;
   }

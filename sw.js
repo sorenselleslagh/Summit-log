@@ -1,6 +1,6 @@
 // App-shell cache plus on-demand map tiles. Paths are relative to this file
 // so the same worker works at / and under /Summit-log/ on GitHub Pages.
-var VERSION = 'v72';
+var VERSION = 'v73';
 var SHELL_CACHE = 'summitlog-shell-' + VERSION;
 var CDN_CACHE = 'summitlog-cdn-' + VERSION;
 var TILE_CACHE = 'summitlog-tiles-' + VERSION;
@@ -28,7 +28,7 @@ var SHELL = [
   './vendor/fonts/inter-latin-ext-50SjIa25L7W0Q5n-wU.woff2',
   './data/ranges/index.json',
   './data/climbing/index.json',
-  './data/hikes/treks.json',
+  './data/hikes/catalog.json',
   './data/camptocamp/routes.json',
   './data/peak-photos.json',
   './illustrations/peak-card.svg',

@@ -10,7 +10,9 @@ var catalog = {
   ],
   treks: [
     { id: 1, name: 'Tour du Mont Blanc' },
-    { id: 2, name: 'Alta Via 2' }
+    { id: 2, name: 'Alta Via 2' },
+    { id: 2018553, name: 'Haute Route Pyrénées', aliases: ['HRP', 'Haute Randonnée Pyrénéenne'], kind: 'trek' },
+    { id: 2687934, name: 'Ruta del Cares', kind: 'day' }
   ]
 };
 
@@ -55,6 +57,26 @@ var full = Journey.evaluate([
 ], catalog);
 assert.strictEqual(full.title.name, 'mountaineer');
 assert.strictEqual(full.hint, '');
+
+var hrp = Journey.evaluate([
+  { name: 'Mont Blanc', kind: 'peak', status: 'done', elevation: 4809, collectionId: 'uiaa-alps-4000' },
+  { name: 'Matterhorn (Hörnli)', kind: 'peak', status: 'done', elevation: 4478, routeGrade: 'AD' },
+  { name: 'Gran Paradiso', kind: 'peak', status: 'done', elevation: 4061 },
+  { name: 'HRP', kind: 'hike', activityType: 'hiking', status: 'done' },
+  { name: 'Local multipitch', kind: 'route', status: 'done', discipline: 'multipitch', grade: '6a' }
+], catalog);
+assert.strictEqual(hrp.title.name, 'mountaineer');
+assert.ok(hrp.facts.treks.indexOf('Haute Route Pyrénées') >= 0);
+
+var dayOnly = Journey.evaluate([
+  { name: 'Mont Blanc', kind: 'peak', status: 'done', elevation: 4809, collectionId: 'uiaa-alps-4000' },
+  { name: 'Matterhorn (Hörnli)', kind: 'peak', status: 'done', elevation: 4478, routeGrade: 'AD' },
+  { name: 'Gran Paradiso', kind: 'peak', status: 'done', elevation: 4061 },
+  { name: 'Ruta del Cares', kind: 'hike', activityType: 'hiking', status: 'done' },
+  { name: 'Local multipitch', kind: 'route', status: 'done', discipline: 'multipitch', grade: '6a' }
+], catalog);
+assert.notStrictEqual(dayOnly.title.name, 'mountaineer');
+assert.strictEqual(dayOnly.facts.treks.length, 0);
 assert.ok(full.facts.massifs.length >= 2);
 assert.ok(full.facts.ridges.length >= 1);
 

@@ -393,12 +393,13 @@
       });
     }
     (treks || []).forEach(function (trek) {
+      if (!trek || trek.kind === 'day' || trek.collection === false) return;
       var first = trek.lines && trek.lines[0] && trek.lines[0][0];
       var items = [{
         id: 'line-' + trek.id,
         name: trek.name,
-        lat: first ? first[1] : null,
-        lng: first ? first[0] : null
+        lat: trek.lat != null ? trek.lat : (first ? first[1] : null),
+        lng: trek.lng != null ? trek.lng : (first ? first[0] : null)
       }];
       (trek.huts || []).forEach(function (hut) {
         items.push({ id: String(hut.id), name: hut.name, lat: hut.lat, lng: hut.lng });
@@ -551,7 +552,7 @@
     }
     if (journeyCatalog.treks && journeyCatalog.areas) return;
     Promise.all([
-      journeyCatalog.treks ? Promise.resolve({ treks: journeyCatalog.treks }) : fetch('data/hikes/treks.json').then(function (response) { return response.json(); }),
+      journeyCatalog.treks ? Promise.resolve({ treks: journeyCatalog.treks }) : fetch('data/hikes/catalog.json').then(function (response) { return response.json(); }),
       journeyCatalog.areas ? Promise.resolve(journeyCatalog.areas) : fetch('data/climbing/index.json').then(function (response) { return response.json(); }).then(function (doc) { return doc.areas || []; })
     ]).then(function (docs) {
       journeyCatalog.treks = docs[0].treks || journeyCatalog.treks || [];
