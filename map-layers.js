@@ -258,7 +258,7 @@
         radius: 8,
         color: '#ffffff',
         weight: 2,
-        fillColor: area.graded ? '#EA580C' : '#C2410C',
+        fillColor: area.graded ? '#E4572E' : '#C44A28',
         fillOpacity: 0.95
       });
       dot.bindTooltip(area.graded ? area.name : area.name + ' · No grade data', { direction: 'top', opacity: 0.9 });
@@ -373,7 +373,7 @@
           opacity: 0.55
         });
         var path = root.L.polyline(latlngs, {
-          color: on ? '#0B6B45' : '#12805C',
+          color: on ? '#3F6148' : '#4E7458',
           weight: on ? 6 : 4,
           opacity: 0.98
         });
@@ -388,7 +388,7 @@
       });
       (trek.huts || []).forEach(function (hut) {
         var dot = root.L.circleMarker([hut.lat, hut.lng], {
-          radius: 5, color: '#12805C', weight: 2, fillColor: '#f7f4ef', fillOpacity: 1
+          radius: 5, color: '#4E7458', weight: 2, fillColor: '#f7f4ef', fillOpacity: 1
         });
         dot.bindTooltip(hut.name, { direction: 'top', opacity: 0.9 });
         dot.on('click', function (event) {

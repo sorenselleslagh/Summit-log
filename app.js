@@ -4641,7 +4641,7 @@ function problemHero(problem) {
   frame.appendChild(img);
   if (problem.circuitNumber) {
     var badge = el('span', { class: 'problem-badge', text: String(problem.circuitNumber) });
-    badge.style.background = PROBLEM_COLORS[String(problem.circuitColor || '').toLowerCase()] || '#1f6b45';
+    badge.style.background = PROBLEM_COLORS[String(problem.circuitColor || '').toLowerCase()] || '#E4572E';
     if (String(problem.circuitColor || '').toLowerCase() === 'white') badge.style.color = '#1c1915';
     frame.appendChild(badge);
   }
@@ -6465,7 +6465,7 @@ function mountMiniMap(peak) {
   }).setView([peak.lat, peak.lng], 12);
   mutedTiles().addTo(peakMini);
   quietAttribution(peakMini);
-  L.circleMarker([peak.lat, peak.lng], { radius: 7, color: '#F8FAFC', fillColor: '#2563EB', fillOpacity: 0.95, weight: 2 }).addTo(peakMini);
+  L.circleMarker([peak.lat, peak.lng], { radius: 7, color: '#F8FAFC', fillColor: '#2A4AF3', fillOpacity: 0.95, weight: 2 }).addTo(peakMini);
   setTimeout(function () { if (peakMini) peakMini.invalidateSize(); }, 60);
 }
 
