@@ -2911,10 +2911,12 @@ function pinPhotoUrl(url) {
 }
 
 function markerClass(feature) {
-  if (feature.type === 'trek') return ' is-trek';
-  if (feature.done) return ' is-done';
-  if (feature.planned) return ' is-planned';
-  return '';
+  var bits = [];
+  if (feature.type === 'trek') bits.push('is-hike', 'is-trek');
+  else if (feature.type === 'peak') bits.push('is-alpine');
+  if (feature.done) bits.push('is-done');
+  else if (feature.planned) bits.push('is-planned');
+  return bits.length ? ' ' + bits.join(' ') : '';
 }
 
 function photoFace(feature) {
@@ -3112,7 +3114,7 @@ function syncMarkerState(marker, className) {
   if (!node) return;
   var names = String(className || '').split(/\s+/);
   var done = names.indexOf('is-done') >= 0;
-  ['is-done', 'is-planned', 'is-trek'].forEach(function (name) {
+  ['is-done', 'is-planned', 'is-trek', 'is-hike', 'is-alpine'].forEach(function (name) {
     node.classList.toggle(name, names.indexOf(name) >= 0);
   });
   node.classList.remove('pin-leave');
@@ -4527,6 +4529,7 @@ function showPeakDetail(peak) {
   var sheetTitle = el('button', { class: 'summit-name sheet-title', type: 'button', text: peak.name });
   sheetTitle.addEventListener('click', function () { openPeakPage(peak, 'map'); });
   var copy = [
+    el('p', { class: 'field-label is-alpine', text: 'Alpine' }),
     sheetTitle,
     el('p', { class: 'sheet-meta' },
       el('span', { text: peak.elevation + ' m' }),
@@ -4767,7 +4770,7 @@ function showClimbProblem(problem) {
     attachProblemPhoto(problem, file);
   });
   var rows = [
-    el('p', { class: 'field-label', text: 'Boolder' }),
+    el('p', { class: 'field-label is-climb', text: 'Boolder' }),
     problem.grade ? el('p', { text: 'Font grade ' + problem.grade }) : null,
     problem.area ? el('p', { text: problem.area }) : null,
     circuit ? el('p', { text: 'Circuit ' + circuit }) : null,
@@ -4837,7 +4840,7 @@ function showTrekLine(trek) {
     el('button', { class: 'sheet-grab', type: 'button', 'aria-label': 'Drag down to close' }),
     sheetCloseButton(),
     el('div', { class: 'detail-copy compact-card' },
-      el('p', { class: 'field-label', text: 'Trek' }),
+      el('p', { class: 'field-label is-hike', text: 'Trek' }),
       el('h2', { class: 'summit-name', text: trek.name }),
       el('p', { class: 'muted', text: trekDetail(trek) }),
       el('div', { class: 'log-actions' }, add)
@@ -4872,7 +4875,7 @@ function showAreaStop(area) {
     el('button', { class: 'sheet-grab', type: 'button', 'aria-label': 'Drag down to close' }),
     sheetCloseButton(),
     el('div', { class: 'detail-copy compact-card' },
-      el('p', { class: 'field-label', text: 'Climbing area' }),
+      el('p', { class: 'field-label is-climb', text: 'Climbing area' }),
       el('h2', { class: 'summit-name', text: area.name }),
       el('p', { class: 'muted', text: area.graded ? '' : 'No grade data' }),
       el('div', { class: 'log-actions' }, add)
@@ -5046,6 +5049,7 @@ function showTrailSheet(place) {
     sheetCloseButton(),
     hero,
     el('div', { class: 'detail-copy' },
+      el('p', { class: 'field-label is-hike', text: 'Hike' }),
       el('h3', { class: 'summit-name', text: place.name }),
       el('p', { class: 'sheet-meta' },
         el('span', { text: place.area || 'Trail' }),
@@ -6304,21 +6308,22 @@ function discoverRows() {
       var meta = feature.peak && feature.peak.elevation ? feature.peak.elevation + ' m' : 'Peak';
       if (feature.done) meta += ' · completed';
       else if (feature.planned) meta += ' · planned';
-      rows.push(discoverButton('Peak', feature.name, meta, function () { openFeature(feature); }));
+      rows.push(discoverButton('Peak', feature.name, meta, function () { openFeature(feature); }, 'is-alpine'));
     });
   }
   var extra = window.SummitLayers && SummitLayers.discover && map ? SummitLayers.discover(map) : [];
   extra.forEach(function (row) {
     var label = row.type === 'area' ? 'Climbing area' : row.type === 'problem' ? 'Boulder problem' : row.type === 'trek' ? 'Trek' : row.type === 'hut' ? 'Hut' : 'Climbing';
-    rows.push(discoverButton(label, row.name, row.meta || '', function () { openDiscoverRow(row); }));
+    var tone = row.type === 'trek' || row.type === 'hut' ? 'is-hike' : 'is-climb';
+    rows.push(discoverButton(label, row.name, row.meta || '', function () { openDiscoverRow(row); }, tone));
   });
   if (!rows.length) return [el('p', { class: 'muted', text: 'Nothing in this view.' })];
   return rows.slice(0, 40);
 }
 
-function discoverButton(label, name, meta, onClick) {
+function discoverButton(label, name, meta, onClick, tone) {
   var button = el('button', { class: 'peak-list-row', type: 'button' },
-    el('span', { class: 'badge', text: label }),
+    el('span', { class: 'badge' + (tone ? ' ' + tone : ''), text: label }),
     el('strong', { text: name }),
     meta ? el('span', { text: meta }) : null
   );
@@ -6460,7 +6465,7 @@ function mountMiniMap(peak) {
   }).setView([peak.lat, peak.lng], 12);
   mutedTiles().addTo(peakMini);
   quietAttribution(peakMini);
-  L.circleMarker([peak.lat, peak.lng], { radius: 7, color: '#1f6b45', fillColor: '#1f6b45', fillOpacity: 0.9 }).addTo(peakMini);
+  L.circleMarker([peak.lat, peak.lng], { radius: 7, color: '#F8FAFC', fillColor: '#2563EB', fillOpacity: 0.95, weight: 2 }).addTo(peakMini);
   setTimeout(function () { if (peakMini) peakMini.invalidateSize(); }, 60);
 }
 
@@ -6613,6 +6618,9 @@ function syncActivityPills() {
     else if (current === 'mountaineering') text = 'Mountaineering';
     label.textContent = text;
     chip.hidden = !text;
+    chip.classList.toggle('is-hiking', current === 'hiking');
+    chip.classList.toggle('is-alpine', current === 'mountaineering');
+    chip.classList.toggle('is-climb', current === 'climbing');
   }
   var scale = document.getElementById('grade-scale-label');
   if (scale) scale.textContent = kind === 'sport' || kind === 'trad' || kind === 'multipitch' ? 'French grades' : 'Font grades';
