@@ -3924,7 +3924,7 @@ button.primary {
   -webkit-backdrop-filter: blur(16px);
 }
 .discover-bubble.is-open { background: var(--accent); color: var(--accent-ink); }
-.discover-nudge { background: var(--accent); color: var(--accent-ink); }
+.discover-nudge { background: #DDD7CB; color: #050505; }
 .discover-panel { color: #fff; border: 1px solid rgba(255, 255, 255, 0.08); }
 .discover-grab::before { background: rgba(255, 255, 255, 0.28); }
 
