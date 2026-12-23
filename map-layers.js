@@ -373,7 +373,7 @@
           opacity: 0.55
         });
         var path = root.L.polyline(latlngs, {
-          color: on ? '#3F6148' : '#4E7458',
+          color: on ? '#F04393' : '#E8368F',
           weight: on ? 6 : 4,
           opacity: 0.98
         });
@@ -388,7 +388,7 @@
       });
       (trek.huts || []).forEach(function (hut) {
         var dot = root.L.circleMarker([hut.lat, hut.lng], {
-          radius: 5, color: '#4E7458', weight: 2, fillColor: '#f7f4ef', fillOpacity: 1
+          radius: 5, color: '#E8368F', weight: 2, fillColor: '#f7f4ef', fillOpacity: 1
         });
         dot.bindTooltip(hut.name, { direction: 'top', opacity: 0.9 });
         dot.on('click', function (event) {
