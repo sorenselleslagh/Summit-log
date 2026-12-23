@@ -243,8 +243,9 @@
     return hi >= min && lo <= max;
   }
 
-  function row(title, detail, onClick) {
+  function row(title, detail, onClick, tone) {
     var button = root.el('button', { class: 'discover-row', type: 'button' },
+      tone ? root.el('span', { class: 'discover-tone is-' + tone, 'aria-hidden': 'true' }) : null,
       root.el('span', { class: 'discover-row-copy' },
         root.el('strong', { text: title }),
         detail ? root.el('span', { text: detail }) : null
@@ -899,9 +900,9 @@
     if (name === 'intent') {
       title.textContent = 'What are you looking for?';
       body.replaceChildren(
-        row('Mountain objectives', 'Summits and alpine routes', function () { chooseIntent('mountains'); }),
-        row('Climbing areas', 'Crags, boulders and routes', function () { chooseIntent('climbing'); }),
-        row('Hiking and trekking', 'Trails and long-distance routes', function () { chooseIntent('hiking'); })
+        row('Mountain objectives', 'Summits and alpine routes', function () { chooseIntent('mountains'); }, 'alpine'),
+        row('Climbing areas', 'Crags, boulders and routes', function () { chooseIntent('climbing'); }, 'climb'),
+        row('Hiking and trekking', 'Trails and long-distance routes', function () { chooseIntent('hiking'); }, 'hike')
       );
       return;
     }

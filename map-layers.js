@@ -258,7 +258,7 @@
         radius: 8,
         color: '#ffffff',
         weight: 2,
-        fillColor: area.graded ? '#1f6b45' : '#8a8175',
+        fillColor: area.graded ? '#EA580C' : '#C2410C',
         fillOpacity: 0.95
       });
       dot.bindTooltip(area.graded ? area.name : area.name + ' · No grade data', { direction: 'top', opacity: 0.9 });
@@ -366,10 +366,16 @@
     (treks.treks || []).forEach(function (trek) {
       var on = highlightTrek && highlightTrek === trek.id;
       (trek.lines || []).forEach(function (line) {
-        var path = root.L.polyline(line.map(function (pair) { return [pair[1], pair[0]]; }), {
-          color: on ? '#145232' : '#1f6b45',
-          weight: on ? 7 : 4,
-          opacity: 0.95
+        var latlngs = line.map(function (pair) { return [pair[1], pair[0]]; });
+        var casing = root.L.polyline(latlngs, {
+          color: '#0B0B0C',
+          weight: on ? 9 : 6,
+          opacity: 0.55
+        });
+        var path = root.L.polyline(latlngs, {
+          color: on ? '#0B6B45' : '#12805C',
+          weight: on ? 6 : 4,
+          opacity: 0.98
         });
         path.on('click', function (event) {
           stop(event);
@@ -377,11 +383,12 @@
           if (typeof root.showTrekLine === 'function') root.showTrekLine(trek);
           draw(map);
         });
+        add(map, casing);
         add(map, path);
       });
       (trek.huts || []).forEach(function (hut) {
         var dot = root.L.circleMarker([hut.lat, hut.lng], {
-          radius: 5, color: '#1f6b45', weight: 2, fillColor: '#f7f4ef', fillOpacity: 1
+          radius: 5, color: '#12805C', weight: 2, fillColor: '#f7f4ef', fillOpacity: 1
         });
         dot.bindTooltip(hut.name, { direction: 'top', opacity: 0.9 });
         dot.on('click', function (event) {

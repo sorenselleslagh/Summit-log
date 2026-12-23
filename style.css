@@ -7,6 +7,12 @@
   --accent: #3DDC97;
   --accent-ink: #062117;
   --accent-soft: rgba(61, 220, 151, 0.16);
+  --hike: #12805C;
+  --hike-bright: #1FA971;
+  --alpine: #2563EB;
+  --alpine-bright: #38BDF8;
+  --climb: #EA580C;
+  --climb-bright: #F97316;
   --text: #FFFFFF;
   --muted: #9A9AA0;
   --border: rgba(255, 255, 255, 0.08);
@@ -742,6 +748,9 @@ html.map-settled .map-chrome {
   background: #fff;
   color: #0B0B0C;
 }
+.search-chip.is-hiking { box-shadow: inset 3px 0 0 var(--hike-bright); }
+.search-chip.is-alpine { box-shadow: inset 3px 0 0 var(--alpine-bright); }
+.search-chip.is-climb { box-shadow: inset 3px 0 0 var(--climb-bright); }
 .search-chip[hidden] { display: none; }
 .search-chip-open,
 .search-chip-clear {
@@ -928,7 +937,9 @@ html.map-cover .map-fabs button {
   box-shadow: 0 0 0 2px #0B0B0C, 0 4px 10px rgba(0, 0, 0, 0.35);
 }
 
-.photo-pin.is-done .pin-face { box-shadow: 0 0 0 3px #3DDC97, 0 8px 18px rgba(0, 0, 0, 0.35); }
+.photo-pin.is-alpine .pin-face { box-shadow: 0 0 0 2px #0B0B0C, 0 0 0 4px var(--alpine), 0 4px 10px rgba(0, 0, 0, 0.35); }
+.photo-pin.is-hike .pin-face,
+.photo-pin.is-trek .pin-face { box-shadow: 0 0 0 2px #0B0B0C, 0 0 0 4px var(--hike-bright), 0 4px 10px rgba(0, 0, 0, 0.35); }
 .photo-pin.is-done .pin-face::after {
   content: "";
   position: absolute;
@@ -937,11 +948,10 @@ html.map-cover .map-fabs button {
   width: 14px;
   height: 14px;
   border-radius: 999px;
-  background: #3DDC97 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.2 6.2l2.4 2.4 5.2-5.2' fill='none' stroke='%23062117' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/10px no-repeat;
+  background: #F8FAFC url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.2 6.2l2.4 2.4 5.2-5.2' fill='none' stroke='%230B0B0C' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/10px no-repeat;
   box-shadow: 0 0 0 2px #0B0B0C;
 }
-.photo-pin.is-planned .pin-face { box-shadow: 0 0 0 3px #E8A23A, 0 8px 18px rgba(0, 0, 0, 0.35); }
-.photo-pin.is-trek .pin-face { box-shadow: 0 0 0 3px #3d6f8f, 0 8px 18px rgba(28, 25, 21, 0.28); }
+.photo-pin.is-planned .pin-face { box-shadow: 0 0 0 2px #0B0B0C, 0 0 0 4px #E8A23A, 0 8px 18px rgba(0, 0, 0, 0.35); }
 
 .pin-dot span {
   display: block;
@@ -949,7 +959,7 @@ html.map-cover .map-fabs button {
   height: 10px;
   margin: 3px;
   border-radius: 999px;
-  background: #243028;
+  background: var(--hike-bright);
   box-shadow: 0 0 0 2px #0B0B0C;
 }
 
@@ -957,19 +967,21 @@ html.map-cover .map-fabs button {
 
 .pin-tri { display: block; overflow: visible; }
 .pin-tri-major { width: 13px; height: 11px; }
-.pin-tri-major polygon { fill: #3e4854; stroke: #0B0B0C; stroke-width: 1.6; stroke-linejoin: round; }
+.pin-tri-major polygon { fill: var(--alpine); stroke: #F8FAFC; stroke-width: 1.7; stroke-linejoin: round; }
 .pin-tri-sec { width: 9px; height: 8px; }
-.pin-tri-sec polygon { fill: none; stroke: #0B0B0C; stroke-width: 1.7; stroke-linejoin: round; }
+.pin-tri-sec polygon { fill: var(--alpine-bright); stroke: #0B0B0C; stroke-width: 1.5; stroke-linejoin: round; }
 .pin-ridge {
   display: block;
   width: 6px;
   height: 6px;
   margin: 2px;
-  border: 1.25px solid #6d7784;
-  background: rgba(255, 252, 248, 0.2);
+  border: 1.5px solid #F8FAFC;
+  background: var(--alpine);
   transform: rotate(45deg);
+  box-shadow: 0 0 0 1px #0B0B0C;
 }
 .pin-hit {
+  position: relative;
   display: block;
   width: 100%;
   height: 100%;
@@ -1003,9 +1015,9 @@ html.map-cover .map-fabs button {
   .leaflet-marker-icon.photo-pin:hover { z-index: 10000 !important; }
   .leaflet-marker-icon:hover .pin-hit,
   .leaflet-marker-icon.pin-enter.pin-in:hover .pin-hit { transform: scale(1.15); }
-  .leaflet-marker-icon:hover .pin-tri-major polygon { fill: #3DDC97; stroke: #0B0B0C; }
-  .leaflet-marker-icon:hover .pin-tri-sec polygon { stroke: #3DDC97; }
-  .leaflet-marker-icon:hover .pin-ridge { border-color: #3DDC97; }
+  .leaflet-marker-icon:hover .pin-tri-major polygon { fill: var(--alpine-bright); stroke: #F8FAFC; }
+  .leaflet-marker-icon:hover .pin-tri-sec polygon { fill: #7DD3FC; stroke: #0B0B0C; }
+  .leaflet-marker-icon:hover .pin-ridge { background: var(--alpine-bright); border-color: #F8FAFC; }
   .leaflet-marker-icon:hover .pin-label { visibility: visible; color: #fff; }
 }
 
@@ -1020,7 +1032,20 @@ html.map-cover .map-fabs button {
   100% { transform: scale(1); }
 }
 .marker-major.is-done .pin-tri-major polygon,
-.marker-sec.is-done .pin-tri-sec polygon { stroke: #3DDC97; }
+.marker-sec.is-done .pin-tri-sec polygon { stroke: #F8FAFC; }
+.marker-major.is-done .pin-hit::after,
+.marker-sec.is-done .pin-hit::after,
+.marker-ridge.is-done .pin-hit::after {
+  content: "";
+  position: absolute;
+  right: -3px;
+  bottom: -2px;
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: #F8FAFC;
+  box-shadow: 0 0 0 1.5px #0B0B0C;
+}
 .marker-major.is-planned .pin-tri-major polygon,
 .marker-sec.is-planned .pin-tri-sec polygon { stroke: #E8A23A; }
 
@@ -1060,7 +1085,7 @@ html.map-cover .map-fabs button {
 .peak-legend .pin-tri { flex: none; }
 .legend-swatch.pin-ridge { width: 7px; height: 7px; margin: 0 3px; }
 
-.pin-dot.is-done span { box-shadow: 0 0 0 2px #1f6b45; }
+.pin-dot.is-done span { box-shadow: 0 0 0 2px #F8FAFC, 0 0 0 4px var(--hike); }
 
 .pin-cluster span {
   display: flex;
@@ -1069,7 +1094,7 @@ html.map-cover .map-fabs button {
   width: 36px;
   height: 36px;
   border-radius: 999px;
-  background: #243028;
+  background: #16324F;
   color: #f7f4ef;
   font-family: Inter, system-ui, sans-serif;
   font-size: 0.82rem;
@@ -1077,7 +1102,7 @@ html.map-cover .map-fabs button {
   box-shadow: 0 0 0 3px #0B0B0C, 0 8px 16px rgba(0, 0, 0, 0.35);
 }
 
-.pin-cluster.is-done span { box-shadow: 0 0 0 3px #1f6b45, 0 8px 16px rgba(28, 25, 21, 0.22); }
+.pin-cluster.is-done span { box-shadow: 0 0 0 3px var(--alpine-bright), 0 8px 16px rgba(28, 25, 21, 0.22); }
 
 .pin-face,
 .pin-dot span,
@@ -3277,6 +3302,33 @@ html.explore-map.explore-peak .discover-bubble { visibility: hidden; }
   text-align: left;
 }
 .discover-row-copy { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.discover-tone {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  box-shadow: 0 0 0 2px #0B0B0C;
+}
+.discover-tone.is-alpine { background: var(--alpine-bright); }
+.discover-tone.is-climb { background: var(--climb-bright); }
+.discover-tone.is-hike { background: var(--hike-bright); }
+.field-label.is-alpine,
+.field-label.is-hike,
+.field-label.is-climb { display: inline-flex; align-items: center; gap: 0.4rem; }
+.field-label.is-alpine::before,
+.field-label.is-hike::before,
+.field-label.is-climb::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+}
+.field-label.is-alpine::before { background: var(--alpine-bright); }
+.field-label.is-hike::before { background: var(--hike-bright); }
+.field-label.is-climb::before { background: var(--climb-bright); }
+.peak-list-row .badge.is-alpine { color: var(--alpine-bright); }
+.peak-list-row .badge.is-hike { color: var(--hike-bright); }
+.peak-list-row .badge.is-climb { color: var(--climb-bright); }
 .discover-row-copy span { color: #9A9AA0; font-size: 0.82rem; }
 .discover-chevron { color: #3DDC97; font-size: 1.3rem; }
 .discover-actions { display: block; padding: 0.45rem 0.75rem 0.75rem; }
